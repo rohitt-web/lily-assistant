@@ -1,3 +1,4 @@
+
 package com.rohitt.lily
 
 import android.app.Service
@@ -7,8 +8,10 @@ import android.graphics.PixelFormat
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.graphics.Typeface
@@ -17,18 +20,24 @@ class FloatingService : Service() {
 
     private lateinit var wm: WindowManager
     private lateinit var params: WindowManager.LayoutParams
-    private var character: TextView? = null
+    private var character: ImageView? = null
     private var panel: LinearLayout? = null
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
 
-        character = TextView(this).apply {
-            text = "🐱"
-            textSize = 48f
-            gravity = Gravity.CENTER
-            setPadding(12, 12, 12, 12)
+        character = ImageView(this).apply {
+            setImageResource(R.drawable.lily_character)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = ViewGroup.LayoutParams(
+                dp(105),
+                dp(148)
+            )
+            setBackgroundColor(Color.TRANSPARENT)
         }
 
         params = WindowManager.LayoutParams(
@@ -64,13 +73,18 @@ class FloatingService : Service() {
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
 
-                    if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) {
+                    if (kotlin.math.abs(dx) > 8 ||
+                        kotlin.math.abs(dy) > 8
+                    ) {
                         moved = true
                     }
 
                     params.x = startX + dx
                     params.y = startY + dy
-                    character?.let { wm.updateViewLayout(it, params) }
+
+                    character?.let {
+                        wm.updateViewLayout(it, params)
+                    }
                     true
                 }
 
@@ -146,9 +160,13 @@ class FloatingService : Service() {
 
     override fun onDestroy() {
         closePanel()
+
         character?.let {
-            if (it.isAttachedToWindow) wm.removeView(it)
+            if (it.isAttachedToWindow) {
+                wm.removeView(it)
+            }
         }
+
         character = null
         super.onDestroy()
     }
