@@ -2,31 +2,33 @@ package com.rohitt.lily
 
 import android.app.Service
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
+import android.graphics.Typeface
 
 class FloatingService : Service() {
 
-    private lateinit var windowManager: WindowManager
-    private var character: TextView? = null
+    private lateinit var wm: WindowManager
     private lateinit var params: WindowManager.LayoutParams
+    private var character: TextView? = null
+    private var panel: LinearLayout? = null
 
     override fun onCreate() {
         super.onCreate()
-
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
 
         character = TextView(this).apply {
             text = "🐱"
             textSize = 48f
             gravity = Gravity.CENTER
             setPadding(12, 12, 12, 12)
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
 
         params = WindowManager.LayoutParams(
@@ -68,21 +70,12 @@ class FloatingService : Service() {
 
                     params.x = startX + dx
                     params.y = startY + dy
-
-                    character?.let {
-                        windowManager.updateViewLayout(it, params)
-                    }
+                    character?.let { wm.updateViewLayout(it, params) }
                     true
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        Toast.makeText(
-                            this,
-                            "Hey! I'm Lily. Nice to see you! 💗",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
+                    if (!moved) togglePanel()
                     true
                 }
 
@@ -90,14 +83,71 @@ class FloatingService : Service() {
             }
         }
 
-        windowManager.addView(character, params)
+        wm.addView(character, params)
+    }
+
+    private fun togglePanel() {
+        if (panel != null) {
+            closePanel()
+            return
+        }
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 22, 28, 22)
+            setBackgroundColor(Color.rgb(255, 235, 245))
+        }
+
+        val title = TextView(this).apply {
+            text = "Lily 💗"
+            textSize = 23f
+            setTextColor(Color.rgb(120, 45, 90))
+            typeface = Typeface.DEFAULT_BOLD
+        }
+
+        val message = TextView(this).apply {
+            text = "Hey! I'm Lily. What are we doing today?"
+            textSize = 16f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, 18, 0, 18)
+        }
+
+        val close = Button(this).apply {
+            text = "Close"
+            setOnClickListener { closePanel() }
+        }
+
+        layout.addView(title)
+        layout.addView(message)
+        layout.addView(close)
+
+        val panelParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 30
+            y = 350
+        }
+
+        panel = layout
+        wm.addView(layout, panelParams)
+    }
+
+    private fun closePanel() {
+        panel?.let {
+            wm.removeView(it)
+            panel = null
+        }
     }
 
     override fun onDestroy() {
+        closePanel()
         character?.let {
-            if (it.isAttachedToWindow) {
-                windowManager.removeView(it)
-            }
+            if (it.isAttachedToWindow) wm.removeView(it)
         }
         character = null
         super.onDestroy()
