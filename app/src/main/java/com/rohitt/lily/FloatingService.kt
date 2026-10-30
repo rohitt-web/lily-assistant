@@ -5,16 +5,16 @@ import android.app.Service
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.graphics.Typeface
+import kotlin.math.abs
 
 class FloatingService : Service() {
 
@@ -28,21 +28,18 @@ class FloatingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
 
         character = ImageView(this).apply {
             setImageResource(R.drawable.lily_character)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = ViewGroup.LayoutParams(
-                dp(105),
-                dp(148)
-            )
             setBackgroundColor(Color.TRANSPARENT)
         }
 
         params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(88),
+            dp(124),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
@@ -73,15 +70,12 @@ class FloatingService : Service() {
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
 
-                    if (kotlin.math.abs(dx) > 8 ||
-                        kotlin.math.abs(dy) > 8
-                    ) {
+                    if (abs(dx) > 8 || abs(dy) > 8) {
                         moved = true
                     }
 
                     params.x = startX + dx
                     params.y = startY + dy
-
                     character?.let {
                         wm.updateViewLayout(it, params)
                     }
