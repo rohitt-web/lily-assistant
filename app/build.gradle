@@ -15,6 +15,24 @@ android {
         versionName '1.0'
     }
 
+    signingConfigs {
+        lily {
+            storeFile file(System.getenv("LILY_KEYSTORE_FILE") ?: "lily-release.jks")
+            storePassword System.getenv("LILY_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("LILY_KEY_ALIAS")
+            keyPassword System.getenv("LILY_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.lily
+        }
+        release {
+            signingConfig signingConfigs.lily
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
