@@ -143,12 +143,11 @@ class MainActivity : Activity() {
         }
 
         val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            gravity = if (isUser) Gravity.END else Gravity.START
-            bottomMargin = dp(10)
-            maxWidth = dp(280)
+    dp(280),
+    LinearLayout.LayoutParams.WRAP_CONTENT
+).apply {
+    gravity = if (isUser) Gravity.END else Gravity.START
+    bottomMargin = dp(10)
         }
 
         messages.addView(bubble, params)
