@@ -13,6 +13,8 @@ import android.widget.*
 import android.Manifest
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.os.Build
 
 class MainActivity : Activity() {
 
@@ -21,7 +23,7 @@ class MainActivity : Activity() {
     private lateinit var scrollView: ScrollView
 
     private val microphoneRequest = 101
-    private val speechRequest = 102
+    private var speechRecognizer: SpeechRecognizer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,51 +136,69 @@ class MainActivity : Activity() {
     }
 
     private fun startSpeechRecognition() {
-        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            addMessage(
-                "Lily",
-                "On-device speech recognition isn't available on this phone."
-            )
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        ) {
+            addMessage("Lily", "On-device speech recognition isn't available.")
             return
         }
 
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-        }
-
         try {
-            startActivityForResult(intent, speechRequest)
-        } catch (e: Exception) {
-            addMessage("Lily", "I couldn't start speech recognition.")
-        }
-    }
+            speechRecognizer?.destroy()
 
-    @Deprecated("Deprecated Android callback retained for compatibility")
-    override fun onActivityResult(
-        requestCode: Int,
-        resultCode: Int,
-        data: Intent?
-    ) {
-        super.onActivityResult(requestCode, resultCode, data)
+            speechRecognizer =
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
 
-        if (requestCode == speechRequest && resultCode == RESULT_OK) {
-            val results = data?.getStringArrayListExtra(
-                RecognizerIntent.EXTRA_RESULTS
+            speechRecognizer?.setRecognitionListener(
+                object : RecognitionListener {
+
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        addMessage("Lily", "I'm listening...")
+                    }
+
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+
+                    override fun onEndOfSpeech() {
+                        addMessage("Lily", "Processing your voice...")
+                    }
+
+                    override fun onError(error: Int) {
+                        addMessage("Lily", "I couldn't recognize that. Please try again.")
+                    }
+
+                    override fun onResults(results: Bundle?) {
+                        val spokenText = results
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+
+                        if (!spokenText.isNullOrBlank()) {
+                            input.setText(spokenText)
+                            sendMessage()
+                        } else {
+                            addMessage("Lily", "I didn't catch that.")
+                        }
+                    }
+
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                }
             )
 
-            val spokenText = results?.firstOrNull()
-
-            if (!spokenText.isNullOrBlank()) {
-                input.setText(spokenText)
-                sendMessage()
-            } else {
-                addMessage("Lily", "I didn't catch that. Try again.")
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             }
+
+            speechRecognizer?.startListening(intent)
+
+        } catch (e: Exception) {
+            addMessage("Lily", "I couldn't start on-device speech recognition.")
         }
     }
 
@@ -238,25 +258,20 @@ class MainActivity : Activity() {
                 openApp(target)
             }
 
-            command.startsWith("search for ") -> {
+            command.startsWith("search for ") ->
                 searchWeb(command.removePrefix("search for ").trim())
-            }
 
-            command.startsWith("search ") -> {
+            command.startsWith("search ") ->
                 searchWeb(command.removePrefix("search ").trim())
-            }
 
-            command.startsWith("find information about ") -> {
+            command.startsWith("find information about ") ->
                 searchWeb(command.removePrefix("find information about ").trim())
-            }
 
-            command.startsWith("look up ") -> {
+            command.startsWith("look up ") ->
                 searchWeb(command.removePrefix("look up ").trim())
-            }
 
-            command.startsWith("find ") -> {
+            command.startsWith("find ") ->
                 searchWeb(command.removePrefix("find ").trim())
-            }
 
             command.startsWith("go to ") ||
             command.startsWith("take me to ") ||
@@ -269,12 +284,10 @@ class MainActivity : Activity() {
                 openWebsite(target)
             }
 
-            else -> {
-                addMessage(
-                    "Lily",
-                    "I don't understand that command yet. Try asking me to open an app or search for something."
-                )
-            }
+            else -> addMessage(
+                "Lily",
+                "I don't understand that command yet. Try asking me to open an app or search for something."
+            )
         }
     }
 
@@ -285,7 +298,7 @@ class MainActivity : Activity() {
             "chrome" -> listOf("com.android.chrome")
             "settings" -> listOf("com.android.settings")
             "camera" -> listOf("com.sec.android.app.camera")
-            "gallery" -> listOf("com.sec.android.app.gallery3d")
+            "gallery" -> listOf("com.sec.android.gallery3d")
             else -> emptyList()
         }
 
@@ -308,10 +321,9 @@ class MainActivity : Activity() {
         }
 
         val url = "https://www.google.com/search?q=${Uri.encode(query)}"
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
 
         try {
-            startActivity(intent)
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             addMessage("Lily", "Opening a web search for: $query")
         } catch (e: Exception) {
             addMessage("Lily", "I couldn't open a browser.")
@@ -334,5 +346,11 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             addMessage("Lily", "I couldn't open that website.")
         }
+    }
+
+    override fun onDestroy() {
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        super.onDestroy()
     }
 }
