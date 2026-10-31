@@ -10,12 +10,19 @@ import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
 
     private lateinit var messages: LinearLayout
     private lateinit var scrollView: ScrollView
     private lateinit var input: EditText
+    private lateinit var sendButton: Button
+
+    private val workerUrl =
+        "https://autumn-mountain-dec5.mr-rohit1508.workers.dev"
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
@@ -78,7 +85,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
 
-        val sendButton = Button(this).apply {
+        sendButton = Button(this).apply {
             text = "Send"
             setOnClickListener { sendMessage() }
         }
@@ -98,6 +105,7 @@ class MainActivity : Activity() {
 
         root.addView(header)
         root.addView(floatButton)
+
         root.addView(
             scrollView,
             LinearLayout.LayoutParams(
@@ -106,8 +114,8 @@ class MainActivity : Activity() {
                 1f
             )
         )
-        root.addView(inputRow)
 
+        root.addView(inputRow)
         setContentView(root)
 
         addMessage(
@@ -124,10 +132,75 @@ class MainActivity : Activity() {
         addMessage(message, true)
         input.text.clear()
 
-        addMessage(
-            "I'm here! My AI brain isn't connected yet. 💗",
-            false
-        )
+        sendButton.isEnabled = false
+        addMessage("Thinking... 💭", false)
+
+        Thread {
+            var reply: String
+
+            try {
+                val connection =
+                    URL(workerUrl).openConnection() as HttpURLConnection
+
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 15000
+                connection.readTimeout = 30000
+                connection.doOutput = true
+                connection.setRequestProperty(
+                    "Content-Type",
+                    "application/json"
+                )
+
+                val requestBody = JSONObject()
+                    .put("message", message)
+                    .toString()
+
+                connection.outputStream.use {
+                    it.write(requestBody.toByteArray(Charsets.UTF_8))
+                }
+
+                val responseCode = connection.responseCode
+
+                val responseStream =
+                    if (responseCode in 200..299) {
+                        connection.inputStream
+                    } else {
+                        connection.errorStream
+                    }
+
+                val responseText = responseStream
+                    ?.bufferedReader()
+                    ?.use { it.readText() }
+                    ?: ""
+
+                connection.disconnect()
+
+                val json = JSONObject(responseText)
+
+                if (responseCode in 200..299) {
+                    reply = json.optString(
+                        "reply",
+                        "I couldn't understand the response."
+                    )
+                } else {
+                    reply = "Server error: " +
+                        json.optString("error", "Please try again.")
+                }
+
+            } catch (e: Exception) {
+                reply = "Connection failed. Please check your internet and try again."
+            }
+
+            runOnUiThread {
+                if (messages.childCount > 0) {
+                    messages.removeViewAt(messages.childCount - 1)
+                }
+
+                addMessage(reply, false)
+                sendButton.isEnabled = true
+            }
+
+        }.start()
     }
 
     private fun addMessage(text: String, isUser: Boolean) {
@@ -143,11 +216,11 @@ class MainActivity : Activity() {
         }
 
         val params = LinearLayout.LayoutParams(
-    dp(280),
-    LinearLayout.LayoutParams.WRAP_CONTENT
-).apply {
-    gravity = if (isUser) Gravity.END else Gravity.START
-    bottomMargin = dp(10)
+            dp(280),
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = if (isUser) Gravity.END else Gravity.START
+            bottomMargin = dp(10)
         }
 
         messages.addView(bubble, params)
