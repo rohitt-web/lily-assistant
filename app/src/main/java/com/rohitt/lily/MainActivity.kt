@@ -68,8 +68,8 @@ class MainActivity : Activity() {
         }
 
         input = EditText(this).apply {
-    hint = "Tell Lily what to do..."
-    setSingleLine(true)
+            hint = "Tell Lily what to do..."
+            setSingleLine(true)
         }
 
         inputRow.addView(
@@ -79,92 +79,7 @@ class MainActivity : Activity() {
 
         val sendButton = Button(this).apply {
             text = "Send"
-            setOnClickListener { private fun sendMessage() {
-    val message = input.text.toString().trim()
-    if (message.isEmpty()) return
-
-    addMessage("You", message)
-    input.text.clear()
-
-    var command = message.lowercase()
-        .replace(Regex("[?.!,]+$"), "")
-        .trim()
-
-    // Remove common polite openings
-    val openings = listOf(
-        "can you ",
-        "could you ",
-        "would you ",
-        "please ",
-        "hey lily ",
-        "lily "
-    )
-
-    var changed = true
-    while (changed) {
-        changed = false
-        for (opening in openings) {
-            if (command.startsWith(opening)) {
-                command = command.removePrefix(opening).trim()
-                changed = true
-                break
-            }
-        }
-    }
-
-    when {
-        command.startsWith("open ") ||
-        command.startsWith("launch ") ||
-        command.startsWith("start ") -> {
-            val target = command
-                .removePrefix("open ")
-                .removePrefix("launch ")
-                .removePrefix("start ")
-                .trim()
-
-            openApp(target)
-        }
-
-        command.startsWith("search for ") -> {
-            searchWeb(message.substringAfter("search for ").trim())
-        }
-
-        command.startsWith("search ") -> {
-            searchWeb(message.substringAfter("search ").trim())
-        }
-
-        command.startsWith("find information about ") -> {
-            searchWeb(message.substringAfter("find information about ").trim())
-        }
-
-        command.startsWith("look up ") -> {
-            searchWeb(message.substringAfter("look up ").trim())
-        }
-
-        command.startsWith("find ") -> {
-            searchWeb(command.removePrefix("find ").trim())
-        }
-
-        command.startsWith("go to ") ||
-        command.startsWith("take me to ") ||
-        command.startsWith("visit ") -> {
-            val target = command
-                .removePrefix("go to ")
-                .removePrefix("take me to ")
-                .removePrefix("visit ")
-                .trim()
-
-            openWebsite(target)
-        }
-
-        else -> {
-            addMessage(
-                "Lily",
-                "I don't understand that command yet. Try asking me to open an app or search for something."
-            )
-        }
-    }
-            } }
+            setOnClickListener { sendMessage() }
         }
         inputRow.addView(sendButton)
 
@@ -193,29 +108,80 @@ class MainActivity : Activity() {
         addMessage("You", message)
         input.text.clear()
 
-        val command = message.lowercase()
+        var command = message.lowercase()
+            .replace(Regex("[?.!,]+$"), "")
+            .trim()
+
+        val openings = listOf(
+            "can you ",
+            "could you ",
+            "would you ",
+            "please ",
+            "hey lily ",
+            "lily "
+        )
+
+        var changed = true
+        while (changed) {
+            changed = false
+            for (opening in openings) {
+                if (command.startsWith(opening)) {
+                    command = command.removePrefix(opening).trim()
+                    changed = true
+                    break
+                }
+            }
+        }
 
         when {
-            command.startsWith("open ") -> {
-                openApp(command.removePrefix("open ").trim())
+            command.startsWith("open ") ||
+            command.startsWith("launch ") ||
+            command.startsWith("start ") -> {
+                val target = command
+                    .removePrefix("open ")
+                    .removePrefix("launch ")
+                    .removePrefix("start ")
+                    .trim()
+
+                openApp(target)
             }
 
             command.startsWith("search for ") -> {
-                searchWeb(message.substringAfter("search for ").trim())
+                searchWeb(command.removePrefix("search for ").trim())
             }
 
             command.startsWith("search ") -> {
-                searchWeb(message.substringAfter("search ").trim())
+                searchWeb(command.removePrefix("search ").trim())
             }
 
-            command.startsWith("go to ") -> {
-                openWebsite(message.substringAfter("go to ").trim())
+            command.startsWith("find information about ") -> {
+                searchWeb(command.removePrefix("find information about ").trim())
+            }
+
+            command.startsWith("look up ") -> {
+                searchWeb(command.removePrefix("look up ").trim())
+            }
+
+            command.startsWith("find ") -> {
+                searchWeb(command.removePrefix("find ").trim())
+            }
+
+            command.startsWith("go to ") ||
+            command.startsWith("take me to ") ||
+            command.startsWith("visit ") -> {
+                val target = command
+                    .removePrefix("go to ")
+                    .removePrefix("take me to ")
+                    .removePrefix("visit ")
+                    .trim()
+
+                openWebsite(target)
             }
 
             else -> {
                 addMessage(
                     "Lily",
-                    "I don't know how to do that yet. Try 'open Firefox' or 'search for something'."
+                    "I don't understand that command yet. Try asking me to open an app or search for something."
                 )
             }
         }
