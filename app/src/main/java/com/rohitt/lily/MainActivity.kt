@@ -4,17 +4,24 @@ package com.rohitt.lily
 import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
+import android.Manifest
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 
 class MainActivity : Activity() {
 
     private lateinit var chatLayout: LinearLayout
     private lateinit var input: EditText
     private lateinit var scrollView: ScrollView
+
+    private val microphoneRequest = 101
+    private val speechRequest = 102
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,6 +84,12 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
 
+        val micButton = Button(this).apply {
+            text = "🎙"
+            setOnClickListener { requestMicrophone() }
+        }
+        inputRow.addView(micButton)
+
         val sendButton = Button(this).apply {
             text = "Send"
             setOnClickListener { sendMessage() }
@@ -86,7 +99,87 @@ class MainActivity : Activity() {
         root.addView(inputRow)
         setContentView(root)
 
-        addMessage("Lily", "I'm ready. Try saying 'open YouTube' or 'search for cats'.")
+        addMessage("Lily", "I'm ready. Type a command or tap the microphone.")
+    }
+
+    private fun requestMicrophone() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                microphoneRequest
+            )
+        } else {
+            startSpeechRecognition()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
+        if (requestCode == microphoneRequest) {
+            if (grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
+                startSpeechRecognition()
+            } else {
+                addMessage("Lily", "Microphone permission was denied.")
+            }
+        }
+    }
+
+    private fun startSpeechRecognition() {
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            addMessage(
+                "Lily",
+                "On-device speech recognition isn't available on this phone."
+            )
+            return
+        }
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
+
+        try {
+            startActivityForResult(intent, speechRequest)
+        } catch (e: Exception) {
+            addMessage("Lily", "I couldn't start speech recognition.")
+        }
+    }
+
+    @Deprecated("Deprecated Android callback retained for compatibility")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == speechRequest && resultCode == RESULT_OK) {
+            val results = data?.getStringArrayListExtra(
+                RecognizerIntent.EXTRA_RESULTS
+            )
+
+            val spokenText = results?.firstOrNull()
+
+            if (!spokenText.isNullOrBlank()) {
+                input.setText(spokenText)
+                sendMessage()
+            } else {
+                addMessage("Lily", "I didn't catch that. Try again.")
+            }
+        }
     }
 
     private fun addMessage(sender: String, message: String) {
@@ -142,7 +235,6 @@ class MainActivity : Activity() {
                     .removePrefix("launch ")
                     .removePrefix("start ")
                     .trim()
-
                 openApp(target)
             }
 
@@ -174,7 +266,6 @@ class MainActivity : Activity() {
                     .removePrefix("take me to ")
                     .removePrefix("visit ")
                     .trim()
-
                 openWebsite(target)
             }
 
@@ -194,7 +285,7 @@ class MainActivity : Activity() {
             "chrome" -> listOf("com.android.chrome")
             "settings" -> listOf("com.android.settings")
             "camera" -> listOf("com.sec.android.app.camera")
-            "gallery" -> listOf("com.sec.android.gallery3d")
+            "gallery" -> listOf("com.sec.android.app.gallery3d")
             else -> emptyList()
         }
 
