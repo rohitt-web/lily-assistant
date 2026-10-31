@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -23,6 +24,13 @@ class MainActivity : Activity() {
 
     private val workerUrl =
         "https://autumn-mountain-dec5.mr-rohit1508.workers.dev"
+
+    private data class ChatMessage(
+        val role: String,
+        val text: String
+    )
+
+    private val conversation = mutableListOf<ChatMessage>()
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
@@ -130,6 +138,7 @@ class MainActivity : Activity() {
         if (message.isEmpty()) return
 
         addMessage(message, true)
+        conversation.add(ChatMessage("user", message))
         input.text.clear()
 
         sendButton.isEnabled = false
@@ -139,6 +148,23 @@ class MainActivity : Activity() {
             var reply: String
 
             try {
+                val history = JSONArray()
+
+                // Keep only the latest 20 messages.
+                val recentMessages = conversation.takeLast(20)
+
+                for (item in recentMessages) {
+                    history.put(
+                        JSONObject()
+                            .put("role", item.role)
+                            .put("text", item.text)
+                    )
+                }
+
+                val requestBody = JSONObject()
+                    .put("messages", history)
+                    .toString()
+
                 val connection =
                     URL(workerUrl).openConnection() as HttpURLConnection
 
@@ -150,10 +176,6 @@ class MainActivity : Activity() {
                     "Content-Type",
                     "application/json"
                 )
-
-                val requestBody = JSONObject()
-                    .put("message", message)
-                    .toString()
 
                 connection.outputStream.use {
                     it.write(requestBody.toByteArray(Charsets.UTF_8))
@@ -188,7 +210,7 @@ class MainActivity : Activity() {
                 }
 
             } catch (e: Exception) {
-    reply = "Error: ${e.javaClass.simpleName}: ${e.message}"
+                reply = "Error: ${e.javaClass.simpleName}: ${e.message}"
             }
 
             runOnUiThread {
@@ -196,6 +218,7 @@ class MainActivity : Activity() {
                     messages.removeViewAt(messages.childCount - 1)
                 }
 
+                conversation.add(ChatMessage("model", reply))
                 addMessage(reply, false)
                 sendButton.isEnabled = true
             }
