@@ -69,7 +69,7 @@ class MainActivity : Activity() {
 
         input = EditText(this).apply {
             hint = "Tell Lily what to do..."
-            singleLine = true
+            setsingleLine(true)
         }
 
         inputRow.addView(
