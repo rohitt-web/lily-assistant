@@ -165,7 +165,7 @@ class MainActivity : Activity() {
                     }
 
                     override fun onError(error: Int) {
-                        addMessage("Lily", "I couldn't recognize that. Please try again.")
+                       addMessage("Lily", "Speech recognition error code: $error")
                     }
 
                     override fun onResults(results: Bundle?) {
