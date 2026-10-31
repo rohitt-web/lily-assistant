@@ -188,7 +188,7 @@ class MainActivity : Activity() {
                 }
 
             } catch (e: Exception) {
-                reply = "Connection failed. Please check your internet and try again."
+    reply = "Error: ${e.javaClass.simpleName}: ${e.message}"
             }
 
             runOnUiThread {
