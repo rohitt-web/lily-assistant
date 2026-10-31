@@ -42,7 +42,7 @@ jobs:
           LILY_KEYSTORE_PASSWORD: ${{ secrets.LILY_KEYSTORE_PASSWORD }}
           LILY_KEY_ALIAS: ${{ secrets.LILY_KEY_ALIAS }}
           LILY_KEY_PASSWORD: ${{ secrets.LILY_KEY_PASSWORD }}
-        run: gradle assembleDebug
+        run: gradle assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
