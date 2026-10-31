@@ -291,26 +291,48 @@ class MainActivity : Activity() {
     }
 
     private fun openApp(target: String) {
-        val packages = when (target) {
-            "youtube" -> listOf("com.google.android.youtube", "app.revanced.android.youtube")
-            "firefox" -> listOf("org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix")
-            "chrome" -> listOf("com.android.chrome")
-            "settings" -> listOf("com.android.settings")
-            "camera" -> listOf("com.sec.android.app.camera")
-            "gallery" -> listOf("com.sec.android.gallery3d")
-            else -> emptyList()
-        }
+    val apps = packageManager.getInstalledApplications(
+        PackageManager.GET_META_DATA
+    )
 
-        for (packageName in packages) {
-            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-            if (launchIntent != null) {
+    val searchName = target.trim().lowercase()
+
+    val match = apps.firstOrNull { app ->
+        val label = packageManager
+            .getApplicationLabel(app)
+            .toString()
+            .lowercase()
+
+        label == searchName
+    } ?: apps.firstOrNull { app ->
+        val label = packageManager
+            .getApplicationLabel(app)
+            .toString()
+            .lowercase()
+
+        label.contains(searchName)
+    }
+
+    if (match != null) {
+        val launchIntent = packageManager
+            .getLaunchIntentForPackage(match.packageName)
+
+        if (launchIntent != null) {
+            try {
                 startActivity(launchIntent)
-                addMessage("Lily", "Opening $target.")
-                return
+                addMessage(
+                    "Lily",
+                    "Opening ${packageManager.getApplicationLabel(match)}."
+                )
+            } catch (e: Exception) {
+                addMessage("Lily", "I couldn't launch that app.")
             }
+        } else {
+            addMessage("Lily", "That app doesn't have a normal launch screen.")
         }
-
-        addMessage("Lily", "I couldn't find $target on your phone.")
+    } else {
+        addMessage("Lily", "I couldn't find an app named $target.")
+    }
     }
 
     private fun searchWeb(query: String) {
