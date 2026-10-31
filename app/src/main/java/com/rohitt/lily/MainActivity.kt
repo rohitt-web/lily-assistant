@@ -79,7 +79,92 @@ class MainActivity : Activity() {
 
         val sendButton = Button(this).apply {
             text = "Send"
-            setOnClickListener { sendMessage() }
+            setOnClickListener { private fun sendMessage() {
+    val message = input.text.toString().trim()
+    if (message.isEmpty()) return
+
+    addMessage("You", message)
+    input.text.clear()
+
+    var command = message.lowercase()
+        .replace(Regex("[?.!,]+$"), "")
+        .trim()
+
+    // Remove common polite openings
+    val openings = listOf(
+        "can you ",
+        "could you ",
+        "would you ",
+        "please ",
+        "hey lily ",
+        "lily "
+    )
+
+    var changed = true
+    while (changed) {
+        changed = false
+        for (opening in openings) {
+            if (command.startsWith(opening)) {
+                command = command.removePrefix(opening).trim()
+                changed = true
+                break
+            }
+        }
+    }
+
+    when {
+        command.startsWith("open ") ||
+        command.startsWith("launch ") ||
+        command.startsWith("start ") -> {
+            val target = command
+                .removePrefix("open ")
+                .removePrefix("launch ")
+                .removePrefix("start ")
+                .trim()
+
+            openApp(target)
+        }
+
+        command.startsWith("search for ") -> {
+            searchWeb(message.substringAfter("search for ").trim())
+        }
+
+        command.startsWith("search ") -> {
+            searchWeb(message.substringAfter("search ").trim())
+        }
+
+        command.startsWith("find information about ") -> {
+            searchWeb(message.substringAfter("find information about ").trim())
+        }
+
+        command.startsWith("look up ") -> {
+            searchWeb(message.substringAfter("look up ").trim())
+        }
+
+        command.startsWith("find ") -> {
+            searchWeb(command.removePrefix("find ").trim())
+        }
+
+        command.startsWith("go to ") ||
+        command.startsWith("take me to ") ||
+        command.startsWith("visit ") -> {
+            val target = command
+                .removePrefix("go to ")
+                .removePrefix("take me to ")
+                .removePrefix("visit ")
+                .trim()
+
+            openWebsite(target)
+        }
+
+        else -> {
+            addMessage(
+                "Lily",
+                "I don't understand that command yet. Try asking me to open an app or search for something."
+            )
+        }
+    }
+            } }
         }
         inputRow.addView(sendButton)
 
