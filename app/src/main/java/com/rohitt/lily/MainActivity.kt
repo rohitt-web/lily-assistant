@@ -24,6 +24,7 @@ class MainActivity : Activity() {
 
     private val microphoneRequest = 101
     private var speechRecognizer: SpeechRecognizer? = null
+    private var awaitingAppChoice = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
