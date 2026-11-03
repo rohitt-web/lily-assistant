@@ -25,10 +25,13 @@ class MainActivity : Activity() {
     private lateinit var scrollView: ScrollView
 
     private val microphoneRequest = 101
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var awaitingAppChoice = false
-    private var awaitingShareDestination = false
+   private var speechRecognizer: SpeechRecognizer? = null
+private var awaitingAppChoice = false
+private var awaitingShareDestination = false
 
+private var recognitionResultReceived = false
+private var restartingForReply = false
+private val mainHandler = Handler(Looper.getMainLooper()) 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
