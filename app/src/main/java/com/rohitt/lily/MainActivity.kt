@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private val microphoneRequest = 101
     private var speechRecognizer: SpeechRecognizer? = null
     private var awaitingAppChoice = false
+    private var awaitingShareDestination = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -233,26 +234,63 @@ private fun sendMessage() {
         .removePrefix("please ")
         .trim()
 
-    // Handle Lily's pending question.
-    if (awaitingAppChoice) {
-        awaitingAppChoice = false
+// Handle pending conversations.
+if (awaitingShareDestination) {
+    awaitingShareDestination = false
 
-        if (cleaned in listOf("cancel", "never mind", "nevermind")) {
-            addMessage("Lily", "Alright, cancelled.")
-            return
-        }
-
-        val appName = cleaned
-            .removePrefix("from ")
-            .removePrefix("on ")
-            .removePrefix("using ")
-            .trim()
-
-        openApp(appName)
+    if (cleaned in listOf("cancel", "never mind", "nevermind")) {
+        addMessage("Lily", "Alright, cancelled.")
         return
     }
 
+    val destination = cleaned
+        .removePrefix("to ")
+        .removePrefix("on ")
+        .removePrefix("through ")
+        .removePrefix("using ")
+        .trim()
+
+    openApp(destination)
+    return
+}
+
+if (awaitingAppChoice) {
+    awaitingAppChoice = false
+
+    if (cleaned in listOf("cancel", "never mind", "nevermind")) {
+        addMessage("Lily", "Alright, cancelled.")
+        return
+    }
+
+    val appName = cleaned
+        .removePrefix("from ")
+        .removePrefix("on ")
+        .removePrefix("using ")
+        .removePrefix("through ")
+        .trim()
+
+    openApp(appName)
+    return
+}
+
+
     when {
+
+// Photo-sharing requests.
+cleaned.contains("share a photo") ||
+cleaned.contains("share photo") ||
+cleaned.contains("share a picture") ||
+cleaned.contains("send a photo") ||
+cleaned.contains("send a picture") -> {
+
+    awaitingShareDestination = true
+
+    addMessage(
+        "Lily",
+        "Where would you like to share it? Instagram, WhatsApp, or another app?"
+    )
+}
+
         // Ask which app to use for messaging.
         cleaned.contains("message someone") ||
         cleaned.contains("message somebody") ||
