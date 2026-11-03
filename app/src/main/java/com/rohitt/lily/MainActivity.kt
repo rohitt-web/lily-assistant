@@ -215,7 +215,8 @@ class MainActivity : Activity() {
     }
 
     
-    private fun sendMessage() {
+
+private fun sendMessage() {
     val message = input.text.toString().trim()
     if (message.isEmpty()) return
 
@@ -226,29 +227,73 @@ class MainActivity : Activity() {
         .replace(Regex("[?.!,]+$"), "")
         .trim()
 
-    // Remove common ways of addressing Lily.
     val cleaned = command
         .removePrefix("hey lily ")
         .removePrefix("lily ")
         .removePrefix("please ")
         .trim()
 
+    // Handle Lily's pending question.
+    if (awaitingAppChoice) {
+        awaitingAppChoice = false
+
+        if (cleaned in listOf("cancel", "never mind", "nevermind")) {
+            addMessage("Lily", "Alright, cancelled.")
+            return
+        }
+
+        val appName = cleaned
+            .removePrefix("from ")
+            .removePrefix("on ")
+            .removePrefix("using ")
+            .trim()
+
+        openApp(appName)
+        return
+    }
+
     when {
-        // Video and entertainment requests
+        // Ask which app to use for messaging.
+        cleaned.contains("message someone") ||
+        cleaned.contains("message somebody") ||
+        cleaned.contains("message a friend") ||
+        cleaned.contains("send a message") ||
+        cleaned.contains("text someone") ||
+        cleaned.contains("chat with someone") ||
+        cleaned.contains("talk to someone") -> {
+
+            val requestedApp = listOf("from ", "on ", "using ")
+                .firstNotNullOfOrNull { prefix ->
+                    cleaned.substringAfter(prefix, "")
+                        .takeIf { cleaned.contains(prefix) }
+                }
+
+            if (!requestedApp.isNullOrBlank()) {
+                openApp(requestedApp.trim())
+            } else {
+                awaitingAppChoice = true
+                addMessage(
+                    "Lily",
+                    "Which app would you like to use? You can say WhatsApp, Instagram, or another app."
+                )
+            }
+        }
+
+        // Video and entertainment requests.
         cleaned.contains("watch") ||
         cleaned.contains("youtube") ||
         cleaned.contains("video") -> {
             openApp("youtube")
         }
 
-        // Browser requests
+        // Browser requests.
         cleaned.contains("browse the internet") ||
         cleaned.contains("open the internet") ||
         cleaned.contains("use the browser") -> {
             openApp("firefox")
         }
 
-        // Explicit app-launch requests
+        // Explicit app-launch requests.
         cleaned.startsWith("open ") ||
         cleaned.startsWith("launch ") ||
         cleaned.startsWith("start ") -> {
@@ -261,7 +306,7 @@ class MainActivity : Activity() {
             openApp(target)
         }
 
-        // Website searches
+        // Website searches.
         cleaned.startsWith("search for ") ||
         cleaned.startsWith("search ") ||
         cleaned.startsWith("find information about ") ||
@@ -278,7 +323,7 @@ class MainActivity : Activity() {
             searchWeb(query)
         }
 
-        // Website navigation
+        // Website navigation.
         cleaned.startsWith("go to ") ||
         cleaned.startsWith("take me to ") ||
         cleaned.startsWith("visit ") -> {
@@ -297,6 +342,7 @@ class MainActivity : Activity() {
         )
     }
 }
+
 
 
     private fun openApp(target: String) {
