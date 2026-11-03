@@ -15,6 +15,8 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 
 class MainActivity : Activity() {
 
@@ -137,71 +139,113 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startSpeechRecognition() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-        ) {
-            addMessage("Lily", "On-device speech recognition isn't available.")
-            return
-        }
-
-        try {
-            speechRecognizer?.destroy()
-
-            speechRecognizer =
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-
-            speechRecognizer?.setRecognitionListener(
-                object : RecognitionListener {
-
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        addMessage("Lily", "I'm listening...")
-                    }
-
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB: Float) {}
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-
-                    override fun onEndOfSpeech() {
-                        addMessage("Lily", "Processing your voice...")
-                    }
-
-                    override fun onError(error: Int) {
-                       addMessage("Lily", "Speech recognition error code: $error")
-                    }
-
-                    override fun onResults(results: Bundle?) {
-                        val spokenText = results
-                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull()
-
-                        if (!spokenText.isNullOrBlank()) {
-                            input.setText(spokenText)
-                            sendMessage()
-                        } else {
-                            addMessage("Lily", "I didn't catch that.")
-                        }
-                    }
-
-                    override fun onPartialResults(partialResults: Bundle?) {}
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
-                }
-            )
-
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                )
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            }
-
-            speechRecognizer?.startListening(intent)
-
-        } catch (e: Exception) {
-            addMessage("Lily", "I couldn't start on-device speech recognition.")
-        }
+private fun startSpeechRecognition() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+    ) {
+        addMessage("Lily", "On-device speech recognition isn't available.")
+        return
     }
+
+    try {
+        speechRecognizer?.destroy()
+
+        speechRecognizer =
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+
+        recognitionResultReceived = false
+
+        speechRecognizer?.setRecognitionListener(
+            object : RecognitionListener {
+
+                override fun onReadyForSpeech(params: Bundle?) {
+                    addMessage("Lily", "I'm listening...")
+                }
+
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+
+                override fun onError(error: Int) {
+                    if (recognitionResultReceived) return
+
+                    if (restartingForReply &&
+                        (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                    ) {
+                        scheduleReplyListening()
+                        return
+                    }
+
+                    addMessage("Lily", "I couldn't recognize that. Please try again.")
+                }
+
+                override fun onResults(results: Bundle?) {
+                    recognitionResultReceived = true
+
+                    val spokenText = results
+                        ?.getStringArrayList(
+                            SpeechRecognizer.RESULTS_RECOGNITION
+                        )
+                        ?.firstOrNull()
+
+                    if (!spokenText.isNullOrBlank()) {
+                        input.setText(spokenText)
+                        sendMessage()
+
+                        if (awaitingAppChoice || awaitingShareDestination) {
+                            scheduleReplyListening()
+                        } else {
+                            restartingForReply = false
+                        }
+                    } else {
+                        addMessage("Lily", "I didn't catch that.")
+                    }
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            }
+        )
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+
+            if (Build.VERSION.SDK_INT >= 34) {
+                putExtra(
+                    RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
+                    RecognizerIntent.LANGUAGE_SWITCH_BALANCED
+                )
+
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
+                    arrayListOf("en-IN", "hi-IN")
+                )
+            }
+        }
+
+        speechRecognizer?.startListening(intent)
+
+    } catch (e: Exception) {
+        addMessage("Lily", "I couldn't start speech recognition.")
+    }
+}
+    private fun scheduleReplyListening() {
+    restartingForReply = true
+
+    mainHandler.postDelayed({
+        if (!isFinishing &&
+            (awaitingAppChoice || awaitingShareDestination)
+        ) {
+            startSpeechRecognition()
+        }
+    }, 700)
+}
 
     private fun addMessage(sender: String, message: String) {
         val textView = TextView(this).apply {
@@ -217,6 +261,7 @@ class MainActivity : Activity() {
 
     
 
+
 private fun sendMessage() {
     val message = input.text.toString().trim()
     if (message.isEmpty()) return
@@ -224,74 +269,134 @@ private fun sendMessage() {
     addMessage("You", message)
     input.text.clear()
 
-    val command = message.lowercase()
+    var cleaned = message.lowercase()
         .replace(Regex("[?.!,]+$"), "")
         .trim()
 
-    val cleaned = command
+    cleaned = cleaned
         .removePrefix("hey lily ")
         .removePrefix("lily ")
         .removePrefix("please ")
         .trim()
 
-// Handle pending conversations.
-if (awaitingShareDestination) {
-    awaitingShareDestination = false
+    // Convert common Hindi and Hinglish commands.
+    val hindiCommands = listOf(
+        "मुझे किसी को मैसेज करना है" to "i want to message someone",
+        "किसी को मैसेज भेजना है" to "i want to message someone",
+        "मुझे किसी से बात करनी है" to "i want to message someone",
+        "मुझे फोटो शेयर करनी है" to "i want to share a photo",
+        "मुझे तस्वीर भेजनी है" to "i want to send a photo",
+        "यूट्यूब खोलो" to "open youtube",
+        "इंस्टाग्राम खोलो" to "open instagram",
+        "व्हाट्सएप खोलो" to "open whatsapp",
+        "मुझे यूट्यूब देखना है" to "i want to watch youtube",
+        "फोटो शेयर करो" to "i want to share a photo",
+        "मैसेज करना है" to "i want to message someone"
+    )
 
-    if (cleaned in listOf("cancel", "never mind", "nevermind")) {
-        addMessage("Lily", "Alright, cancelled.")
+    val hinglishCommands = listOf(
+        "mujhe kisi ko message karna hai" to "i want to message someone",
+        "kisi ko message bhejna hai" to "i want to message someone",
+        "mujhe kisi se baat karni hai" to "i want to message someone",
+        "mujhe photo share karni hai" to "i want to share a photo",
+        "photo share karni hai" to "i want to share a photo",
+        "mujhe tasveer bhejni hai" to "i want to send a photo",
+        "youtube kholo" to "open youtube",
+        "instagram kholo" to "open instagram",
+        "whatsapp kholo" to "open whatsapp",
+        "mujhe youtube dekhna hai" to "i want to watch youtube"
+    )
+
+    hindiCommands.firstOrNull { cleaned.contains(it.first) }?.let {
+        cleaned = it.second
+    }
+
+    hinglishCommands.firstOrNull { cleaned.contains(it.first) }?.let {
+        cleaned = it.second
+    }
+
+    // Normalise app names spoken in Hindi.
+    val appAliases = mapOf(
+        "इंस्टाग्राम" to "instagram",
+        "व्हाट्सएप" to "whatsapp",
+        "व्हाट्सऐप" to "whatsapp",
+        "यूट्यूब" to "youtube",
+        "फायरफॉक्स" to "firefox",
+        "क्रोम" to "chrome",
+        "गैलरी" to "gallery",
+        "कैमरा" to "camera",
+        "सेटिंग्स" to "settings"
+    )
+
+    appAliases.forEach { (alias, name) ->
+        cleaned = cleaned.replace(alias, name)
+    }
+
+    // Handle pending photo destination.
+    if (awaitingShareDestination) {
+        if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
+            awaitingShareDestination = false
+            addMessage("Lily", "Alright, cancelled.")
+            return
+        }
+
+        val destination = cleaned
+            .removePrefix("to ")
+            .removePrefix("on ")
+            .removePrefix("through ")
+            .removePrefix("using ")
+            .trim()
+
+        if (openApp(destination)) {
+            awaitingShareDestination = false
+            restartingForReply = false
+        } else {
+            addMessage("Lily", "I couldn't find that app. Please choose an installed app or say cancel.")
+        }
         return
     }
 
-    val destination = cleaned
-        .removePrefix("to ")
-        .removePrefix("on ")
-        .removePrefix("through ")
-        .removePrefix("using ")
-        .trim()
+    // Handle pending app choice.
+    if (awaitingAppChoice) {
+        if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
+            awaitingAppChoice = false
+            restartingForReply = false
+            addMessage("Lily", "Alright, cancelled.")
+            return
+        }
 
-    openApp(destination)
-    return
-}
+        val appName = cleaned
+            .removePrefix("from ")
+            .removePrefix("on ")
+            .removePrefix("using ")
+            .removePrefix("through ")
+            .trim()
 
-if (awaitingAppChoice) {
-    awaitingAppChoice = false
-
-    if (cleaned in listOf("cancel", "never mind", "nevermind")) {
-        addMessage("Lily", "Alright, cancelled.")
+        if (openApp(appName)) {
+            awaitingAppChoice = false
+            restartingForReply = false
+        } else {
+            addMessage("Lily", "I couldn't find that app. Which app would you like to use?")
+        }
         return
     }
-
-    val appName = cleaned
-        .removePrefix("from ")
-        .removePrefix("on ")
-        .removePrefix("using ")
-        .removePrefix("through ")
-        .trim()
-
-    openApp(appName)
-    return
-}
-
 
     when {
+        // Photo sharing.
+        cleaned.contains("share a photo") ||
+        cleaned.contains("share photo") ||
+        cleaned.contains("share a picture") ||
+        cleaned.contains("send a photo") ||
+        cleaned.contains("send a picture") -> {
 
-// Photo-sharing requests.
-cleaned.contains("share a photo") ||
-cleaned.contains("share photo") ||
-cleaned.contains("share a picture") ||
-cleaned.contains("send a photo") ||
-cleaned.contains("send a picture") -> {
+            awaitingShareDestination = true
+            addMessage(
+                "Lily",
+                "Where would you like to share it? Instagram, WhatsApp, or another app?"
+            )
+        }
 
-    awaitingShareDestination = true
-
-    addMessage(
-        "Lily",
-        "Where would you like to share it? Instagram, WhatsApp, or another app?"
-    )
-}
-
-        // Ask which app to use for messaging.
+        // Messaging.
         cleaned.contains("message someone") ||
         cleaned.contains("message somebody") ||
         cleaned.contains("message a friend") ||
@@ -300,17 +405,9 @@ cleaned.contains("send a picture") -> {
         cleaned.contains("chat with someone") ||
         cleaned.contains("talk to someone") -> {
 
-            val requestedApp = listOf("from ", "on ", "using ","through ")
-                .firstNotNullOfOrNull { prefix ->
-                    cleaned.substringAfter(prefix, "")
-                        .takeIf { cleaned.contains(prefix) }
-                }
-                val appName = cleaned
-    .removePrefix("from ")
-    .removePrefix("on ")
-    .removePrefix("using ")
-    .removePrefix("through ")
-    .trim()
+            val requestedApp = Regex(
+                "\\b(?:from|on|using|through)\\s+(.+)$"
+            ).find(cleaned)?.groupValues?.get(1)
 
             if (!requestedApp.isNullOrBlank()) {
                 openApp(requestedApp.trim())
@@ -323,7 +420,7 @@ cleaned.contains("send a picture") -> {
             }
         }
 
-        // Video and entertainment requests.
+        // Video requests.
         cleaned.contains("watch") ||
         cleaned.contains("youtube") ||
         cleaned.contains("video") -> {
@@ -337,10 +434,11 @@ cleaned.contains("send a picture") -> {
             openApp("firefox")
         }
 
-        // Explicit app-launch requests.
+        // Explicit app launching.
         cleaned.startsWith("open ") ||
         cleaned.startsWith("launch ") ||
         cleaned.startsWith("start ") -> {
+
             val target = cleaned
                 .removePrefix("open ")
                 .removePrefix("launch ")
@@ -350,12 +448,13 @@ cleaned.contains("send a picture") -> {
             openApp(target)
         }
 
-        // Website searches.
+        // Web searches.
         cleaned.startsWith("search for ") ||
         cleaned.startsWith("search ") ||
         cleaned.startsWith("find information about ") ||
         cleaned.startsWith("look up ") ||
         cleaned.startsWith("find ") -> {
+
             val query = cleaned
                 .removePrefix("search for ")
                 .removePrefix("search ")
@@ -371,6 +470,7 @@ cleaned.contains("send a picture") -> {
         cleaned.startsWith("go to ") ||
         cleaned.startsWith("take me to ") ||
         cleaned.startsWith("visit ") -> {
+
             val target = cleaned
                 .removePrefix("go to ")
                 .removePrefix("take me to ")
@@ -388,8 +488,9 @@ cleaned.contains("send a picture") -> {
 }
 
 
+private fun openApp(target: String): Boolean {
+    if (target.isBlank()) return false
 
-    private fun openApp(target: String) {
     val apps = packageManager.getInstalledApplications(
         PackageManager.GET_META_DATA
     )
@@ -397,42 +498,33 @@ cleaned.contains("send a picture") -> {
     val searchName = target.trim().lowercase()
 
     val match = apps.firstOrNull { app ->
-        val label = packageManager
-            .getApplicationLabel(app)
-            .toString()
-            .lowercase()
-
-        label == searchName
+        packageManager.getApplicationLabel(app)
+            .toString().lowercase() == searchName
     } ?: apps.firstOrNull { app ->
-        val label = packageManager
-            .getApplicationLabel(app)
-            .toString()
-            .lowercase()
-
-        label.contains(searchName)
+        packageManager.getApplicationLabel(app)
+            .toString().lowercase().contains(searchName)
     }
 
-    if (match != null) {
-        val launchIntent = packageManager
-            .getLaunchIntentForPackage(match.packageName)
+    if (match == null) return false
 
-        if (launchIntent != null) {
-            try {
-                startActivity(launchIntent)
-                addMessage(
-                    "Lily",
-                    "Opening ${packageManager.getApplicationLabel(match)}."
-                )
-            } catch (e: Exception) {
-                addMessage("Lily", "I couldn't launch that app.")
-            }
-        } else {
-            addMessage("Lily", "That app doesn't have a normal launch screen.")
-        }
-    } else {
-        addMessage("Lily", "I couldn't find an app named $target.")
+    val launchIntent =
+        packageManager.getLaunchIntentForPackage(match.packageName)
+            ?: return false
+
+    return try {
+        startActivity(launchIntent)
+
+        addMessage(
+            "Lily",
+            "Opening ${packageManager.getApplicationLabel(match)}."
+        )
+
+        true
+    } catch (e: Exception) {
+        addMessage("Lily", "I couldn't launch that app.")
+        false
     }
-    }
+}
 
     private fun searchWeb(query: String) {
         if (query.isBlank()) {
@@ -469,6 +561,8 @@ cleaned.contains("send a picture") -> {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+restartingForReply = false
         speechRecognizer?.destroy()
         speechRecognizer = null
         super.onDestroy()
