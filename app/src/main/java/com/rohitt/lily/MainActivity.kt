@@ -262,11 +262,17 @@ private fun sendMessage() {
         cleaned.contains("chat with someone") ||
         cleaned.contains("talk to someone") -> {
 
-            val requestedApp = listOf("from ", "on ", "using ")
+            val requestedApp = listOf("from ", "on ", "using ","through ")
                 .firstNotNullOfOrNull { prefix ->
                     cleaned.substringAfter(prefix, "")
                         .takeIf { cleaned.contains(prefix) }
                 }
+                val appName = cleaned
+    .removePrefix("from ")
+    .removePrefix("on ")
+    .removePrefix("using ")
+    .removePrefix("through ")
+    .trim()
 
             if (!requestedApp.isNullOrBlank()) {
                 openApp(requestedApp.trim())
