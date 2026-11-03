@@ -24,6 +24,8 @@ class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var scrollView: ScrollView
 
+    private var recognitionErrorShown = false
+
     private val microphoneRequest = 101
    private var speechRecognizer: SpeechRecognizer? = null
 private var awaitingAppChoice = false
@@ -157,6 +159,7 @@ private fun startSpeechRecognition() {
             SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
 
         recognitionResultReceived = false
+recognitionErrorShown = false
 
         speechRecognizer?.setRecognitionListener(
             object : RecognitionListener {
@@ -170,19 +173,27 @@ private fun startSpeechRecognition() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
 
-                override fun onError(error: Int) {
-                    if (recognitionResultReceived) return
+override fun onError(error: Int) {
+    if (recognitionResultReceived || recognitionErrorShown) return
 
-                    if (restartingForReply &&
-                        (error == SpeechRecognizer.ERROR_NO_MATCH ||
-                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-                    ) {
-                        scheduleReplyListening()
-                        return
-                    }
+    recognitionErrorShown = true
 
-                    addMessage("Lily", "I couldn't recognize that. Please try again.")
-                }
+    if (restartingForReply &&
+        (error == SpeechRecognizer.ERROR_NO_MATCH ||
+         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+    ) {
+        scheduleReplyListening()
+        return
+    }
+
+    if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+    ) {
+        return
+    }
+
+    addMessage("Lily", "Speech recognition encountered an error. Try again.")
+}
 
                 override fun onResults(results: Bundle?) {
                     recognitionResultReceived = true
@@ -295,6 +306,9 @@ private fun sendMessage() {
         "मुझे यूट्यूब देखना है" to "i want to watch youtube",
         "फोटो शेयर करो" to "i want to share a photo",
         "मैसेज करना है" to "i want to message someone"
+        "कैमरा खोलो" to "open camera",
+        "कैमरा चालू करो" to "open camera",
+        "टेलीग्राम खोलो" to "open telegram"
     )
 
     val hinglishCommands = listOf(
@@ -308,6 +322,14 @@ private fun sendMessage() {
         "instagram kholo" to "open instagram",
         "whatsapp kholo" to "open whatsapp",
         "mujhe youtube dekhna hai" to "i want to watch youtube"
+        "camera kholo" to "open camera",
+        "camera khol do" to "open camera",
+        "camera chalu karo" to "open camera",
+        "camera chalukaro" to "open camera",
+        "camera color" to "open camera",
+        "telegram kholo" to "open telegram",
+        "telegram khol do" to "open telegram",
+        "telegram holo" to "open telegram"
     )
 
     hindiCommands.firstOrNull { cleaned.contains(it.first) }?.let {
