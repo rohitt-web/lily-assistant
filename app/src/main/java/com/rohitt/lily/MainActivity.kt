@@ -34,6 +34,8 @@ class MainActivity : Activity() {
     private var pendingDirectMessageText: String? = null
     private var awaitingDirectAppChoice = false
     private var awaitingDirectNumberChoice = false
+    private var awaitingDirectMessageContent = false
+    private var pendingDirectMessageContact: String? = null
     private var pendingDirectAppPackage: String? = null
     private var pendingDirectNumbers = mutableListOf<Pair<String, String>>()
    private var speechRecognizer: SpeechRecognizer? = null
@@ -258,7 +260,7 @@ override fun onError(error: Int) {
                         input.setText(spokenText)
                         sendMessage()
 
-                        if (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent || awaitingDirectAppChoice || awaitingDirectNumberChoice) {
+                        if (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent || awaitingDirectAppChoice || awaitingDirectNumberChoice || awaitingDirectMessageContent) {
                             scheduleReplyListening()
                         } else {
                             restartingForReply = false
@@ -300,7 +302,7 @@ override fun onError(error: Int) {
     }
 }
     private fun scheduleReplyListening() {
-    if (!awaitingAppChoice && !awaitingShareDestination && !awaitingMessageContent && !awaitingDirectAppChoice && !awaitingDirectNumberChoice) {
+    if (!awaitingAppChoice && !awaitingShareDestination && !awaitingMessageContent && !awaitingDirectAppChoice && !awaitingDirectNumberChoice && !awaitingDirectMessageContent) {
         restartingForReply = false
         replyListenRetries = 0
         return
@@ -318,7 +320,7 @@ override fun onError(error: Int) {
 
     mainHandler.postDelayed({
         if (!isFinishing && !isDestroyed &&
-            (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent || awaitingDirectAppChoice || awaitingDirectNumberChoice)
+            (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent || awaitingDirectAppChoice || awaitingDirectNumberChoice || awaitingDirectMessageContent)
         ) {
             startSpeechRecognition()
         } else {
@@ -467,6 +469,19 @@ private fun sendMessage() {
     }
 
 
+    val directMessageRequest = Regex("""(?i)^(?:(?:hey lily|please|can you|could you)\s+)*(?:message|text|send a message to)\s+(.+?)(?:\s+(?:on|using|through|via)\s+(.+))?$""").find(message)
+    if (directMessageRequest != null) {
+        val contactName = directMessageRequest.groupValues[1].trim()
+        if (contactName.isNotBlank() && !contactName.equals("someone", true) &&
+            !contactName.equals("somebody", true)) {
+            pendingDirectMessageContact = contactName
+            awaitingDirectMessageContent = true
+            restartingForReply = false
+            addMessage("Lily", "What should I say to $contactName?")
+            return
+        }
+    }
+
     val directTellMatch = Regex("""(?i)^(?:(?:hey lily|please|can you|could you)\s+)*(?:tell|ask)\s+(.+?)(?:\s+on\s+whatsapp)?\s+to\s+(.+)$""").find(message)
     if (directTellMatch != null) {
         val contactName = directTellMatch.groupValues[1].trim()
@@ -475,6 +490,36 @@ private fun sendMessage() {
             requestWhatsAppContactMessage(contactName, messageText)
             return
         }
+    }
+
+    // Capture the actual message content for a named contact.
+    if (awaitingDirectMessageContent) {
+        if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
+            awaitingDirectMessageContent = false
+            pendingDirectMessageContact = null
+            restartingForReply = false
+            addMessage("Lily", "Message cancelled.")
+            return
+        }
+
+        val contactName = pendingDirectMessageContact
+        val messageBody = message.replace(
+            Regex("(?i)^(?:please\\s+)?(?:say|tell)\\s+(?:her|him|them)\\s+to\\s+", RegexOption.IGNORE_CASE),
+            ""
+        ).replace(
+            Regex("(?i)^(?:please\\s+)?(?:say|tell)\\s+(?:that\\s+)?", RegexOption.IGNORE_CASE),
+            ""
+        ).trim()
+
+        awaitingDirectMessageContent = false
+        pendingDirectMessageContact = null
+        restartingForReply = false
+        if (contactName.isNullOrBlank() || messageBody.isBlank()) {
+            addMessage("Lily", "I couldn't understand the message. Please repeat it.")
+        } else {
+            requestWhatsAppContactMessage(contactName, messageBody)
+        }
+        return
     }
 
     // Choose the messaging app before resolving the recipient's phone number.
@@ -1083,6 +1128,8 @@ private fun openApp(target: String): Boolean {
 restartingForReply = false
         awaitingMessageContent = false
         pendingMessageApp = null
+        awaitingDirectMessageContent = false
+        pendingDirectMessageContact = null
         pendingPhotoPackage = null
         pendingPhotoAppLabel = null
         speechRecognizer?.destroy()
