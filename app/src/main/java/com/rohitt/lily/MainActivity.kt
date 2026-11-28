@@ -855,18 +855,32 @@ private fun requestWhatsAppContactMessage(contactName: String, messageText: Stri
 }
 
 private fun openWhatsAppChatForContact(contactName: String, messageText: String) {
-    val found = mutableListOf<Pair<String, String>>()
-    val fields = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+    data class ContactNumber(val name: String, val number: String, val isDefault: Boolean)
+    val found = mutableListOf<ContactNumber>()
+    val fields = arrayOf(
+        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+        ContactsContract.CommonDataKinds.Phone.NUMBER,
+        ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY
+    )
     try {
         contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, fields, null, null, null)?.use { c ->
             val ni = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
             val pi = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            val di = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY)
             while (c.moveToNext()) {
                 val n = c.getString(ni) ?: continue
                 val p = c.getString(pi) ?: continue
                 if (n.equals(contactName, true) || n.contains(contactName, true)) {
                     val clean = p.filter { it.isDigit() || it == '+' }
-                    if (clean.isNotBlank() && found.none { it.second == clean }) found.add(n to clean)
+                    if (clean.isNotBlank()) {
+                        val isDefault = di >= 0 && c.getInt(di) == 1
+                        val existingIndex = found.indexOfFirst { it.number == clean }
+                        if (existingIndex < 0) {
+                            found.add(ContactNumber(n, clean, isDefault))
+                        } else if (isDefault && !found[existingIndex].isDefault) {
+                            found[existingIndex] = ContactNumber(n, clean, true)
+                        }
+                    }
                 }
             }
         }
@@ -878,18 +892,33 @@ private fun openWhatsAppChatForContact(contactName: String, messageText: String)
         addMessage("Lily", "I couldn't find '$contactName' in your contacts.")
         return
     }
+
+    // Android marks the preferred phone row with IS_SUPER_PRIMARY.
+    // Use it only when exactly one distinct matching number is marked default.
+    val defaults = found.filter { it.isDefault }
+    val selectedNumber = if (defaults.size == 1) defaults.first() else null
+    if (selectedNumber != null) {
+        openSelectedWhatsAppNumber(
+            selectedNumber.name,
+            selectedNumber.number,
+            messageText,
+            pendingDirectAppPackage.orEmpty()
+        )
+        return
+    }
+
     if (found.size > 1) {
-        pendingDirectNumbers = found
+        pendingDirectNumbers = found.map { it.name to it.number }.toMutableList()
         awaitingDirectNumberChoice = true
         restartingForReply = false
         val options = found.mapIndexed { index, entry ->
-            val lastFour = entry.second.filter { it.isDigit() }.takeLast(4)
-            "${index + 1}: ${entry.first} (ending in $lastFour)"
+            val lastFour = entry.number.filter { it.isDigit() }.takeLast(4)
+            "${index + 1}: ${entry.name} (ending in $lastFour)"
         }.joinToString("\n")
-        addMessage("Lily", "I found multiple numbers for '$contactName'. Which one should I use?\n$options\nReply with an option number or the last four digits.")
+        addMessage("Lily", "I couldn't identify one unique default number for '$contactName'. Which number should I use?\n$options\nReply with an option number or the last four digits.")
         return
     }
-    openSelectedWhatsAppNumber(found.first().first, found.first().second, messageText, pendingDirectAppPackage.orEmpty())
+    openSelectedWhatsAppNumber(found.first().name, found.first().number, messageText, pendingDirectAppPackage.orEmpty())
 }
 
 private fun openSelectedWhatsAppNumber(contactLabel: String, rawNumber: String, messageText: String, pkg: String) {
