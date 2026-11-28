@@ -31,6 +31,8 @@ class MainActivity : Activity() {
    private var speechRecognizer: SpeechRecognizer? = null
 private var awaitingAppChoice = false
 private var awaitingShareDestination = false
+private var awaitingMessageContent = false
+private var pendingMessageApp: String? = null
 
 private var recognitionResultReceived = false
 private var restartingForReply = false
@@ -231,7 +233,7 @@ override fun onError(error: Int) {
                         input.setText(spokenText)
                         sendMessage()
 
-                        if (awaitingAppChoice || awaitingShareDestination) {
+                        if (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent) {
                             scheduleReplyListening()
                         } else {
                             restartingForReply = false
@@ -450,6 +452,33 @@ private fun sendMessage() {
         return
     }
 
+    // Handle the message text after the user has selected an app.
+    if (awaitingMessageContent) {
+        if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
+            awaitingMessageContent = false
+            pendingMessageApp = null
+            restartingForReply = false
+            addMessage("Lily", "Message cancelled.")
+            return
+        }
+
+        val destinationApp = pendingMessageApp
+        if (destinationApp.isNullOrBlank()) {
+            awaitingMessageContent = false
+            addMessage("Lily", "I lost the selected app. Start the message command again.")
+            return
+        }
+
+        if (shareTextToApp(destinationApp, message)) {
+            awaitingMessageContent = false
+            pendingMessageApp = null
+            restartingForReply = false
+        } else {
+            addMessage("Lily", "I couldn't open the message composer in $destinationApp. Try another messaging app.")
+        }
+        return
+    }
+
     // Handle pending app choice.
     if (awaitingAppChoice) {
         if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
@@ -466,9 +495,9 @@ private fun sendMessage() {
             .removePrefix("through ")
             .trim()
 
-        if (openApp(appName)) {
+        if (findInstalledApp(appName) != null) {
             awaitingAppChoice = false
-            restartingForReply = false
+            startMessageComposition(appName)
         } else {
             addMessage("Lily", "I couldn't find that app. Which app would you like to use?")
         }
@@ -514,12 +543,18 @@ private fun sendMessage() {
             ).find(cleaned)?.groupValues?.get(1)
 
             if (!requestedApp.isNullOrBlank()) {
-                openApp(requestedApp.trim())
+                val appName = requestedApp.trim()
+                if (findInstalledApp(appName) != null) {
+                    startMessageComposition(appName)
+                } else {
+                    addMessage("Lily", "I couldn't find $appName. Which messaging app should I use?")
+                    awaitingAppChoice = true
+                }
             } else {
                 awaitingAppChoice = true
                 addMessage(
                     "Lily",
-                    "Which app would you like to use? You can say WhatsApp, Instagram, or another app."
+                    "Which app would you like to use? You can say WhatsApp, WhatsApp Business, or another app."
                 )
             }
         }
@@ -591,6 +626,49 @@ private fun sendMessage() {
     }
 }
 
+
+private fun startMessageComposition(appName: String) {
+    pendingMessageApp = appName
+    awaitingMessageContent = true
+    restartingForReply = false
+    addMessage("Lily", "What should the message say? You can type it or tell me. Say cancel to stop.")
+}
+
+private fun findInstalledApp(target: String): android.content.pm.ApplicationInfo? {
+    if (target.isBlank()) return null
+    val apps = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
+    val searchName = target.trim().lowercase()
+    return apps.firstOrNull {
+        packageManager.getApplicationLabel(it).toString().lowercase() == searchName
+    } ?: apps.firstOrNull {
+        packageManager.getApplicationLabel(it).toString().lowercase().contains(searchName)
+    }
+}
+
+private fun shareTextToApp(target: String, text: String): Boolean {
+    if (text.isBlank()) {
+        addMessage("Lily", "The message is empty. Tell me what to send, or say cancel.")
+        return false
+    }
+
+    val app = findInstalledApp(target) ?: return false
+    val label = packageManager.getApplicationLabel(app).toString()
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+        setPackage(app.packageName)
+    }
+
+    return try {
+        if (intent.resolveActivity(packageManager) == null) return false
+        startActivity(intent)
+        addMessage("Lily", "Opening $label with your message. Choose the recipient and press Send in that app.")
+        true
+    } catch (e: Exception) {
+        addMessage("Lily", "I couldn't open $label's message composer.")
+        false
+    }
+}
 
 private fun openApp(target: String): Boolean {
     if (target.isBlank()) return false
@@ -667,6 +745,8 @@ private fun openApp(target: String): Boolean {
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
 restartingForReply = false
+        awaitingMessageContent = false
+        pendingMessageApp = null
         speechRecognizer?.destroy()
         speechRecognizer = null
         super.onDestroy()
