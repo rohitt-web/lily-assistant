@@ -32,6 +32,10 @@ class MainActivity : Activity() {
     private val contactsRequest = 303
     private var pendingDirectContactName: String? = null
     private var pendingDirectMessageText: String? = null
+    private var awaitingDirectAppChoice = false
+    private var awaitingDirectNumberChoice = false
+    private var pendingDirectAppPackage: String? = null
+    private var pendingDirectNumbers = mutableListOf<Pair<String, String>>()
    private var speechRecognizer: SpeechRecognizer? = null
 private var awaitingAppChoice = false
 private var awaitingShareDestination = false
@@ -472,6 +476,76 @@ private fun sendMessage() {
         }
     }
 
+    // Choose the messaging app before resolving the recipient's phone number.
+    if (awaitingDirectAppChoice) {
+        if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
+            awaitingDirectAppChoice = false
+            pendingDirectContactName = null
+            pendingDirectMessageText = null
+            restartingForReply = false
+            addMessage("Lily", "Message cancelled.")
+            return
+        }
+
+        val selectedPackage = when (cleaned) {
+            "whatsapp", "WhatsApp".lowercase(), "normal whatsapp", "personal whatsapp" -> "com.whatsapp"
+            "whatsapp business", "business whatsapp", "business" -> "com.whatsapp.w4b"
+            else -> null
+        }
+        if (selectedPackage == null || packageManager.getLaunchIntentForPackage(selectedPackage) == null) {
+            addMessage("Lily", "Choose an installed app: WhatsApp or WhatsApp Business. You can also say cancel.")
+            return
+        }
+
+        awaitingDirectAppChoice = false
+        pendingDirectAppPackage = selectedPackage
+        restartingForReply = false
+        val name = pendingDirectContactName
+        val body = pendingDirectMessageText
+        if (!name.isNullOrBlank() && !body.isNullOrBlank()) {
+            if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), contactsRequest)
+            } else {
+                openWhatsAppChatForContact(name, body)
+            }
+        } else {
+            addMessage("Lily", "I lost the contact details. Please repeat the message command.")
+        }
+        return
+    }
+
+    // Choose the intended phone number when a contact has more than one.
+    if (awaitingDirectNumberChoice) {
+        if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
+            awaitingDirectNumberChoice = false
+            pendingDirectNumbers.clear()
+            pendingDirectAppPackage = null
+            pendingDirectContactName = null
+            pendingDirectMessageText = null
+            restartingForReply = false
+            addMessage("Lily", "Message cancelled.")
+            return
+        }
+
+        val selected = cleaned.toIntOrNull()?.let { index ->
+            pendingDirectNumbers.getOrNull(index - 1)
+        } ?: pendingDirectNumbers.firstOrNull { it.second.filter { ch -> ch.isDigit() }.takeLast(4) == cleaned.filter { ch -> ch.isDigit() } }
+        if (selected == null) {
+            addMessage("Lily", "Reply with the number of the option you want, or its last four digits.")
+            return
+        }
+        awaitingDirectNumberChoice = false
+        pendingDirectNumbers.clear()
+        val body = pendingDirectMessageText
+        val pkg = pendingDirectAppPackage
+        if (body.isNullOrBlank() || pkg.isNullOrBlank()) {
+            addMessage("Lily", "I lost the message details. Please repeat the command.")
+            return
+        }
+        openSelectedWhatsAppNumber(selected.first, selected.second, body, pkg)
+        return
+    }
+
     // Handle pending photo destination.
     if (awaitingShareDestination) {
         if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
@@ -759,13 +833,24 @@ override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) 
 
 
 private fun requestWhatsAppContactMessage(contactName: String, messageText: String) {
-    if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-        pendingDirectContactName = contactName
-        pendingDirectMessageText = messageText
-        requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), contactsRequest)
-    } else {
-        openWhatsAppChatForContact(contactName, messageText)
+    pendingDirectContactName = contactName
+    pendingDirectMessageText = messageText
+    val availableApps = listOf(
+        "com.whatsapp" to "WhatsApp",
+        "com.whatsapp.w4b" to "WhatsApp Business"
+    ).filter { packageManager.getLaunchIntentForPackage(it.first) != null }
+
+    if (availableApps.isEmpty()) {
+        pendingDirectContactName = null
+        pendingDirectMessageText = null
+        addMessage("Lily", "Neither WhatsApp nor WhatsApp Business is installed.")
+        return
     }
+
+    awaitingDirectAppChoice = true
+    restartingForReply = false
+    val choices = availableApps.joinToString(" or ") { it.second }
+    addMessage("Lily", "Which app should I use to message $contactName: $choices?")
 }
 
 private fun openWhatsAppChatForContact(contactName: String, messageText: String) {
@@ -793,28 +878,40 @@ private fun openWhatsAppChatForContact(contactName: String, messageText: String)
         return
     }
     if (found.size > 1) {
-        addMessage("Lily", "I found multiple matching numbers for '$contactName'. Use the contact's full saved name.")
+        pendingDirectNumbers = found
+        awaitingDirectNumberChoice = true
+        restartingForReply = false
+        val options = found.mapIndexed { index, entry ->
+            val lastFour = entry.second.filter { it.isDigit() }.takeLast(4)
+            "${index + 1}: ${entry.first} (ending in $lastFour)"
+        }.joinToString("\n")
+        addMessage("Lily", "I found multiple numbers for '$contactName'. Which one should I use?\n$options\nReply with an option number or the last four digits.")
         return
     }
-    var phone = found.first().second.filter { it.isDigit() }
+    openSelectedWhatsAppNumber(found.first().first, found.first().second, messageText, pendingDirectAppPackage.orEmpty())
+}
+
+private fun openSelectedWhatsAppNumber(contactLabel: String, rawNumber: String, messageText: String, pkg: String) {
+    var phone = rawNumber.filter { it.isDigit() }
     if (phone.length == 10) phone = "91$phone"
     if (phone.length < 10) {
         addMessage("Lily", "That contact's number doesn't look valid for WhatsApp.")
         return
     }
-    val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull {
-        packageManager.getLaunchIntentForPackage(it) != null
-    }
-    if (pkg == null) {
-        addMessage("Lily", "WhatsApp isn't installed.")
+    if (packageManager.getLaunchIntentForPackage(pkg) == null) {
+        addMessage("Lily", "The selected messaging app is no longer installed.")
         return
     }
     val link = Uri.parse("https://wa.me/$phone?text=${Uri.encode(messageText)}")
     try {
         startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(pkg))
-        addMessage("Lily", "Opened ${found.first().first}'s WhatsApp chat with your message ready. Review it and tap Send.")
+        val appLabel = if (pkg == "com.whatsapp.w4b") "WhatsApp Business" else "WhatsApp"
+        addMessage("Lily", "Opened $contactLabel in $appLabel with your message ready. Review it and tap Send.")
+        pendingDirectContactName = null
+        pendingDirectMessageText = null
+        pendingDirectAppPackage = null
     } catch (e: Exception) {
-        addMessage("Lily", "I couldn't open that WhatsApp chat.")
+        addMessage("Lily", "I couldn't open that chat in the selected app.")
     }
 }
 
