@@ -633,7 +633,8 @@ private fun sendMessage() {
 
 
 private fun launchPhotoPicker(packageName: String) {
-    val app = findInstalledApp(packageName) ?: run {
+    val app = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
+        .firstOrNull { it.packageName == packageName } ?: run {
         addMessage("Lily", "That app is no longer available.")
         return
     }
