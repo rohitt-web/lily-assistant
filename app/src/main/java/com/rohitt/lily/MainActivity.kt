@@ -96,8 +96,10 @@ private val mainHandler = Handler(Looper.getMainLooper())
                 val sendByIme = actionId == EditorInfo.IME_ACTION_SEND ||
                     actionId == EditorInfo.IME_ACTION_DONE ||
                     actionId == EditorInfo.IME_ACTION_GO
-                val sendByEnter = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
-                    event.action == android.view.KeyEvent.ACTION_DOWN
+                val sendByEnter = event?.let {
+                    it.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                        it.action == android.view.KeyEvent.ACTION_DOWN
+                } == true
                 if (sendByIme || sendByEnter) {
                     sendMessage()
                     true
