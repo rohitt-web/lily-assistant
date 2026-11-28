@@ -147,18 +147,17 @@ private val mainHandler = Handler(Looper.getMainLooper())
     }
 
 private fun startSpeechRecognition() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-        !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-    ) {
-        addMessage("Lily", "On-device speech recognition isn't available.")
+    if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        addMessage("Lily", "No speech recognition service is available on this device.")
         return
     }
 
     try {
         speechRecognizer?.destroy()
 
-        speechRecognizer =
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+        // Use Android's configured recognition service. This can use an
+        // installed online or offline engine when on-device Hindi is missing.
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
 
         recognitionResultReceived = false
 recognitionErrorShown = false
