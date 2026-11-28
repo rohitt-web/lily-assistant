@@ -527,17 +527,30 @@ private fun sendMessage() {
     // treating a photo share as a text message or a camera request.
     val wantsCamera = containsAny(cleaned, listOf(
         "take a picture", "take picture", "take a photo", "take photo",
-        "capture a photo", "capture photo", "capture picture", "open camera"
+        "capture a photo", "capture photo", "capture picture", "open camera",
+        "camera on", "camera kholo", "camera khol", "camera chalu",
+        "photo lena", "photo leni", "photo khinch", "photo kheench",
+        "फोटो लेना", "फोटो खींच", "कैमरा खोल", "कैमरा चालू"
     ))
     val wantsPhotoShare = containsAny(cleaned, listOf(
-        "share", "send", "forward", "upload"
+        "share", "send", "forward", "upload", "bhej", "bhejna", "bhejo",
+        "bhej do", "share kar", "send kar", "forward kar",
+        "भेज", "शेयर", "फॉरवर्ड", "अपलोड"
     )) && containsAny(cleaned, listOf(
         "photo", "picture", "image", "pic"
     ))
-    val wantsMessage = containsAny(cleaned, listOf(
-        "message", "text", "chat", "talk"
-    )) && containsAny(cleaned, listOf(
-        "someone", "somebody", "friend", "person", "message", "text", "chat"
+    val wantsMessage = (
+        containsAny(cleaned, listOf(
+            "message", "text", "chat", "talk", "msg", "मैसेज", "संदेश"
+        )) && containsAny(cleaned, listOf(
+            "someone", "somebody", "friend", "person", "kisi ko",
+            "kisi se", "किसी को", "किसी से", "message", "text", "chat",
+            "मैसेज", "संदेश"
+        ))
+    ) || containsAny(cleaned, listOf(
+        "kisi ko message", "kisi ko msg", "kisi se baat",
+        "message bhejna", "msg bhejna", "मैसेज भेज", "संदेश भेज",
+        "किसी को मैसेज", "किसी से बात"
     ))
 
     when {
