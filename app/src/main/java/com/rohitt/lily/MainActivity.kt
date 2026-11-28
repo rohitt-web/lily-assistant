@@ -193,7 +193,7 @@ override fun onError(error: Int) {
         return
     }
 
-    addMessage("Lily", "Speech recognition encountered an error. Try again.")
+    addMessage("Lily", "Speech recognition error (code $error). Try again.")
 }
 
                 override fun onResults(results: Bundle?) {
@@ -327,6 +327,9 @@ private fun sendMessage() {
         "मैसेज करना है" to "i want to message someone",
         "कैमरा खोलो" to "open camera",
         "कैमरा चालू करो" to "open camera",
+        "मुझे फोटो खींचनी है" to "take a picture",
+        "फोटो लेना है" to "take a picture",
+        "तस्वीर लेनी है" to "take a picture",
         "टेलीग्राम खोलो" to "open telegram"
     )
 
@@ -345,6 +348,9 @@ private fun sendMessage() {
         "camera khol do" to "open camera",
         "camera chalu karo" to "open camera",
         "camera chalukaro" to "open camera",
+        "photo lena hai" to "take a picture",
+        "mujhe photo leni hai" to "take a picture",
+        "tasveer leni hai" to "take a picture",
         "camera color" to "open camera",
         "telegram kholo" to "open telegram",
         "telegram khol do" to "open telegram",
@@ -426,6 +432,15 @@ private fun sendMessage() {
     }
 
     when {
+        // Taking a picture means opening the camera, not sharing an existing photo.
+        cleaned.contains("take a picture") ||
+        cleaned.contains("take picture") ||
+        cleaned.contains("take a photo") ||
+        cleaned.contains("capture a photo") ||
+        cleaned.contains("capture picture") -> {
+            openApp("camera")
+        }
+
         // Photo sharing.
         cleaned.contains("share a photo") ||
         cleaned.contains("share photo") ||
