@@ -120,6 +120,21 @@ class FloatingService : Service() {
             setPadding(0, 18, 0, 18)
         }
 
+        val openChat = Button(this).apply {
+            text = "Open Lily chat"
+            setOnClickListener {
+                try {
+                    val intent = Intent(this@FloatingService, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    startActivity(intent)
+                    closePanel()
+                } catch (e: Exception) {
+                    message.text = "I couldn't open the chat. Please open Lily from your apps."
+                }
+            }
+        }
+
         val close = Button(this).apply {
             text = "Close"
             setOnClickListener { closePanel() }
@@ -127,6 +142,7 @@ class FloatingService : Service() {
 
         layout.addView(title)
         layout.addView(message)
+        layout.addView(openChat)
         layout.addView(close)
 
         val panelParams = WindowManager.LayoutParams(
