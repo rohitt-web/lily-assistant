@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.ContactsContract
 import android.graphics.Color
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
@@ -28,6 +29,9 @@ class MainActivity : Activity() {
     private var recognitionErrorShown = false
 
     private val microphoneRequest = 101
+    private val contactsRequest = 303
+    private var pendingDirectContactName: String? = null
+    private var pendingDirectMessageText: String? = null
    private var speechRecognizer: SpeechRecognizer? = null
 private var awaitingAppChoice = false
 private var awaitingShareDestination = false
@@ -164,6 +168,19 @@ private val mainHandler = Handler(Looper.getMainLooper())
                 startSpeechRecognition()
             } else {
                 addMessage("Lily", "Microphone permission was denied.")
+            }
+
+        } else if (requestCode == contactsRequest) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                val name = pendingDirectContactName
+                val body = pendingDirectMessageText
+                pendingDirectContactName = null
+                pendingDirectMessageText = null
+                if (!name.isNullOrBlank() && !body.isNullOrBlank()) openWhatsAppChatForContact(name, body)
+            } else {
+                pendingDirectContactName = null
+                pendingDirectMessageText = null
+                addMessage("Lily", "Contacts permission is needed to find the recipient.")
             }
         }
     }
@@ -442,6 +459,17 @@ private fun sendMessage() {
 
     appAliases.forEach { (alias, name) ->
         cleaned = cleaned.replace(alias, name)
+    }
+
+
+    val directTellMatch = Regex("""(?i)^\\s*(?:hey lily[, ]+)?tell\\s+(.+?)(?:\\s+on\\s+whatsapp)?\\s+to\\s+(.+)$""").find(message)
+    if (directTellMatch != null) {
+        val contactName = directTellMatch.groupValues[1].trim()
+        val messageText = directTellMatch.groupValues[2].trim()
+        if (contactName.isNotBlank() && messageText.isNotBlank()) {
+            requestWhatsAppContactMessage(contactName, messageText)
+            return
+        }
     }
 
     // Handle pending photo destination.
@@ -726,6 +754,67 @@ override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) 
         addMessage("Lily", "Photo opened in $targetLabel. Review it, choose the recipient, and tap Send there.")
     } catch (e: Exception) {
         addMessage("Lily", "I couldn't share that photo with $targetLabel.")
+    }
+}
+
+
+private fun requestWhatsAppContactMessage(contactName: String, messageText: String) {
+    if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+        pendingDirectContactName = contactName
+        pendingDirectMessageText = messageText
+        requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), contactsRequest)
+    } else {
+        openWhatsAppChatForContact(contactName, messageText)
+    }
+}
+
+private fun openWhatsAppChatForContact(contactName: String, messageText: String) {
+    val found = mutableListOf<Pair<String, String>>()
+    val fields = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+    try {
+        contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, fields, null, null, null)?.use { c ->
+            val ni = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val pi = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (c.moveToNext()) {
+                val n = c.getString(ni) ?: continue
+                val p = c.getString(pi) ?: continue
+                if (n.equals(contactName, true) || n.contains(contactName, true)) {
+                    val clean = p.filter { it.isDigit() || it == '+' }
+                    if (clean.isNotBlank() && found.none { it.second == clean }) found.add(n to clean)
+                }
+            }
+        }
+    } catch (e: Exception) {
+        addMessage("Lily", "I couldn't read your contacts. Check Lily's Contacts permission.")
+        return
+    }
+    if (found.isEmpty()) {
+        addMessage("Lily", "I couldn't find '$contactName' in your contacts.")
+        return
+    }
+    if (found.size > 1) {
+        addMessage("Lily", "I found multiple matching numbers for '$contactName'. Use the contact's full saved name.")
+        return
+    }
+    var phone = found.first().second.filter { it.isDigit() }
+    if (phone.length == 10) phone = "91$phone"
+    if (phone.length < 10) {
+        addMessage("Lily", "That contact's number doesn't look valid for WhatsApp.")
+        return
+    }
+    val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull {
+        packageManager.getLaunchIntentForPackage(it) != null
+    }
+    if (pkg == null) {
+        addMessage("Lily", "WhatsApp isn't installed.")
+        return
+    }
+    val link = Uri.parse("https://wa.me/$phone?text=\${Uri.encode(messageText)}")
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(pkg))
+        addMessage("Lily", "Opened \${found.first().first}'s WhatsApp chat with your message ready. Review it and tap Send.")
+    } catch (e: Exception) {
+        addMessage("Lily", "I couldn't open that WhatsApp chat.")
     }
 }
 
