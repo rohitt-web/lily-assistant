@@ -305,7 +305,7 @@ private fun sendMessage() {
         "व्हाट्सएप खोलो" to "open whatsapp",
         "मुझे यूट्यूब देखना है" to "i want to watch youtube",
         "फोटो शेयर करो" to "i want to share a photo",
-        "मैसेज करना है" to "i want to message someone"
+        "मैसेज करना है" to "i want to message someone",
         "कैमरा खोलो" to "open camera",
         "कैमरा चालू करो" to "open camera",
         "टेलीग्राम खोलो" to "open telegram"
@@ -321,7 +321,7 @@ private fun sendMessage() {
         "youtube kholo" to "open youtube",
         "instagram kholo" to "open instagram",
         "whatsapp kholo" to "open whatsapp",
-        "mujhe youtube dekhna hai" to "i want to watch youtube"
+        "mujhe youtube dekhna hai" to "i want to watch youtube",
         "camera kholo" to "open camera",
         "camera khol do" to "open camera",
         "camera chalu karo" to "open camera",
