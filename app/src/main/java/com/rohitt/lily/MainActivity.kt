@@ -488,13 +488,31 @@ private fun sendMessage() {
             return
         }
 
-        val selectedPackage = when (cleaned) {
-            "whatsapp", "WhatsApp".lowercase(), "normal whatsapp", "personal whatsapp" -> "com.whatsapp"
-            "whatsapp business", "business whatsapp", "business" -> "com.whatsapp.w4b"
-            else -> null
+        // Resolve the spoken app name against installed app labels.
+        // For example, "WhatsApp" should match "WhatsApp Business" when
+        // that is the only installed WhatsApp variant.
+        val requestedAppLabel = when (cleaned) {
+            "whatsapp", "normal whatsapp", "personal whatsapp" -> "WhatsApp"
+            "whatsapp business", "business whatsapp", "business" -> "WhatsApp Business"
+            else -> cleaned
         }
-        if (selectedPackage == null || packageManager.getLaunchIntentForPackage(selectedPackage) == null) {
-            addMessage("Lily", "Choose an installed app: WhatsApp or WhatsApp Business. You can also say cancel.")
+        val selectedApp = when (requestedAppLabel) {
+            "WhatsApp" -> findInstalledApp("WhatsApp")
+            "WhatsApp Business" ->
+                findInstalledApp("WhatsApp Business") ?: findInstalledApp("WhatsApp")
+            else -> findInstalledApp(requestedAppLabel)
+        }
+        val selectedPackage = selectedApp?.packageName
+        if (selectedPackage == null ||
+            packageManager.getLaunchIntentForPackage(selectedPackage) == null ||
+            selectedPackage !in listOf("com.whatsapp", "com.whatsapp.w4b")
+        ) {
+            val installedChoices = listOf(
+                "com.whatsapp" to "WhatsApp",
+                "com.whatsapp.w4b" to "WhatsApp Business"
+            ).filter { packageManager.getLaunchIntentForPackage(it.first) != null }
+                .joinToString(" or ") { it.second }
+            addMessage("Lily", "I couldn't match that to an installed messaging app. Choose $installedChoices, or say cancel.")
             return
         }
 
