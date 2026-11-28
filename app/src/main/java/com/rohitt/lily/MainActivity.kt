@@ -275,7 +275,7 @@ override fun onError(error: Int) {
     }
 }
     private fun scheduleReplyListening() {
-    if (!awaitingAppChoice && !awaitingShareDestination) {
+    if (!awaitingAppChoice && !awaitingShareDestination && !awaitingMessageContent) {
         restartingForReply = false
         replyListenRetries = 0
         return
@@ -293,7 +293,7 @@ override fun onError(error: Int) {
 
     mainHandler.postDelayed({
         if (!isFinishing && !isDestroyed &&
-            (awaitingAppChoice || awaitingShareDestination)
+            (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent)
         ) {
             startSpeechRecognition()
         } else {
