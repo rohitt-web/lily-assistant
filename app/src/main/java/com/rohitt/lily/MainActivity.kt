@@ -332,11 +332,24 @@ private fun sendMessage() {
         .replace(Regex("[?.!,]+$"), "")
         .trim()
 
-    cleaned = cleaned
-        .removePrefix("hey lily ")
-        .removePrefix("lily ")
-        .removePrefix("please ")
-        .trim()
+    // Remove common conversational wrappers so requests do not need
+    // to begin with an exact command phrase.
+    val wrappers = listOf(
+        "hey lily ", "lily ", "please ", "can you ", "could you ",
+        "would you ", "will you ", "i want you to ", "i need you to ",
+        "i want to ", "i need to ", "please "
+    )
+    var removedWrapper = true
+    while (removedWrapper) {
+        removedWrapper = false
+        for (wrapper in wrappers) {
+            if (cleaned.startsWith(wrapper)) {
+                cleaned = cleaned.removePrefix(wrapper).trim()
+                removedWrapper = true
+                break
+            }
+        }
+    }
 
     // Treat photo, picture, tasveer and tasvir as the same concept.
     // Keep the action words (take, share, send, view) to distinguish intent.
@@ -509,23 +522,32 @@ private fun sendMessage() {
         return
     }
 
+    // Intent signals use combinations of action + object, rather than
+    // requiring one exact sentence. Keep the categories distinct to avoid
+    // treating a photo share as a text message or a camera request.
+    val wantsCamera = containsAny(cleaned, listOf(
+        "take a picture", "take picture", "take a photo", "take photo",
+        "capture a photo", "capture photo", "capture picture", "open camera"
+    ))
+    val wantsPhotoShare = containsAny(cleaned, listOf(
+        "share", "send", "forward", "upload"
+    )) && containsAny(cleaned, listOf(
+        "photo", "picture", "image", "pic"
+    ))
+    val wantsMessage = containsAny(cleaned, listOf(
+        "message", "text", "chat", "talk"
+    )) && containsAny(cleaned, listOf(
+        "someone", "somebody", "friend", "person", "message", "text", "chat"
+    ))
+
     when {
         // Taking a picture means opening the camera, not sharing an existing photo.
-        cleaned.contains("take a picture") ||
-        cleaned.contains("take picture") ||
-        cleaned.contains("take a photo") ||
-        cleaned.contains("take photo") ||
-        cleaned.contains("capture a photo") ||
-        cleaned.contains("capture picture") -> {
+        wantsCamera -> {
             openApp("camera")
         }
 
         // Photo sharing.
-        cleaned.contains("share a photo") ||
-        cleaned.contains("share photo") ||
-        cleaned.contains("share a picture") ||
-        cleaned.contains("send a photo") ||
-        cleaned.contains("send a picture") -> {
+        wantsPhotoShare -> {
 
             awaitingShareDestination = true
             addMessage(
@@ -535,13 +557,7 @@ private fun sendMessage() {
         }
 
         // Messaging.
-        cleaned.contains("message someone") ||
-        cleaned.contains("message somebody") ||
-        cleaned.contains("message a friend") ||
-        cleaned.contains("send a message") ||
-        cleaned.contains("text someone") ||
-        cleaned.contains("chat with someone") ||
-        cleaned.contains("talk to someone") -> {
+        wantsMessage || cleaned.contains("send a message") -> {
 
             val requestedApp = Regex(
                 "\\b(?:from|on|using|through)\\s+(.+)$"
@@ -631,6 +647,12 @@ private fun sendMessage() {
     }
 }
 
+
+private fun containsAny(text: String, terms: List<String>): Boolean {
+    return terms.any { term ->
+        Regex("(^|\\\\s)" + Regex.escape(term) + "($|\\\\s)").containsMatchIn(text)
+    }
+}
 
 private fun launchPhotoPicker(packageName: String) {
     val app = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
