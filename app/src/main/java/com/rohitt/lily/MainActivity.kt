@@ -462,7 +462,7 @@ private fun sendMessage() {
     }
 
 
-    val directTellMatch = Regex("""(?i)^\\s*(?:hey lily[, ]+)?tell\\s+(.+?)(?:\\s+on\\s+whatsapp)?\\s+to\\s+(.+)$""").find(message)
+    val directTellMatch = Regex("""(?i)^(?:(?:hey lily|please|can you|could you)\s+)*tell\s+(.+?)(?:\s+on\s+whatsapp)?\s+to\s+(.+)$""").find(message)
     if (directTellMatch != null) {
         val contactName = directTellMatch.groupValues[1].trim()
         val messageText = directTellMatch.groupValues[2].trim()
@@ -809,10 +809,10 @@ private fun openWhatsAppChatForContact(contactName: String, messageText: String)
         addMessage("Lily", "WhatsApp isn't installed.")
         return
     }
-    val link = Uri.parse("https://wa.me/$phone?text=\${Uri.encode(messageText)}")
+    val link = Uri.parse("https://wa.me/$phone?text=${Uri.encode(messageText)}")
     try {
         startActivity(Intent(Intent.ACTION_VIEW, link).setPackage(pkg))
-        addMessage("Lily", "Opened \${found.first().first}'s WhatsApp chat with your message ready. Review it and tap Send.")
+        addMessage("Lily", "Opened ${found.first().first}'s WhatsApp chat with your message ready. Review it and tap Send.")
     } catch (e: Exception) {
         addMessage("Lily", "I couldn't open that WhatsApp chat.")
     }
