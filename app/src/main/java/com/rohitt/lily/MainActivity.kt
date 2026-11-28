@@ -33,6 +33,9 @@ private var awaitingAppChoice = false
 private var awaitingShareDestination = false
 private var awaitingMessageContent = false
 private var pendingMessageApp: String? = null
+private var pendingPhotoPackage: String? = null
+private var pendingPhotoAppLabel: String? = null
+private val photoPickerRequest = 202
 
 private var recognitionResultReceived = false
 private var restartingForReply = false
@@ -443,9 +446,11 @@ private fun sendMessage() {
             .removePrefix("using ")
             .trim()
 
-        if (openApp(destination)) {
+        val destinationApp = findInstalledApp(destination)
+        if (destinationApp != null) {
             awaitingShareDestination = false
             restartingForReply = false
+            launchPhotoPicker(destinationApp.packageName)
         } else {
             addMessage("Lily", "I couldn't find that app. Please choose an installed app or say cancel.")
         }
@@ -627,6 +632,67 @@ private fun sendMessage() {
 }
 
 
+private fun launchPhotoPicker(packageName: String) {
+    val app = findInstalledApp(packageName) ?: run {
+        addMessage("Lily", "That app is no longer available.")
+        return
+    }
+    pendingPhotoPackage = app.packageName
+    pendingPhotoAppLabel = packageManager.getApplicationLabel(app).toString()
+
+    val pickerIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+        type = "image/*"
+        addCategory(Intent.CATEGORY_OPENABLE)
+    }
+
+    try {
+        startActivityForResult(
+            Intent.createChooser(pickerIntent, "Choose a photo"),
+            photoPickerRequest
+        )
+    } catch (e: Exception) {
+        pendingPhotoPackage = null
+        pendingPhotoAppLabel = null
+        addMessage("Lily", "I couldn't open the photo picker.")
+    }
+}
+
+override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+
+    if (requestCode != photoPickerRequest) return
+
+    val photoUri = if (resultCode == Activity.RESULT_OK) data?.data else null
+    val targetPackage = pendingPhotoPackage
+    val targetLabel = pendingPhotoAppLabel
+    pendingPhotoPackage = null
+    pendingPhotoAppLabel = null
+
+    if (photoUri == null || targetPackage.isNullOrBlank()) {
+        addMessage("Lily", "Photo selection cancelled.")
+        return
+    }
+
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/*"
+        putExtra(Intent.EXTRA_STREAM, photoUri)
+        clipData = android.content.ClipData.newUri(contentResolver, "Selected photo", photoUri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        setPackage(targetPackage)
+    }
+
+    try {
+        if (shareIntent.resolveActivity(packageManager) == null) {
+            addMessage("Lily", "$targetLabel cannot receive a photo through Android sharing.")
+            return
+        }
+        startActivity(shareIntent)
+        addMessage("Lily", "Photo opened in $targetLabel. Review it, choose the recipient, and tap Send there.")
+    } catch (e: Exception) {
+        addMessage("Lily", "I couldn't share that photo with $targetLabel.")
+    }
+}
+
 private fun startMessageComposition(appName: String) {
     pendingMessageApp = appName
     awaitingMessageContent = true
@@ -747,6 +813,8 @@ private fun openApp(target: String): Boolean {
 restartingForReply = false
         awaitingMessageContent = false
         pendingMessageApp = null
+        pendingPhotoPackage = null
+        pendingPhotoAppLabel = null
         speechRecognizer?.destroy()
         speechRecognizer = null
         super.onDestroy()
