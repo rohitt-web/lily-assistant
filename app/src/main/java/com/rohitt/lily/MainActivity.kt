@@ -469,29 +469,6 @@ private fun sendMessage() {
     }
 
 
-    val directMessageRequest = Regex("""(?i)^(?:(?:hey lily|please|can you|could you)\s+)*(?:message|text|send a message to)\s+(.+?)(?:\s+(?:on|using|through|via)\s+(.+))?$""").find(message)
-    if (directMessageRequest != null) {
-        val contactName = directMessageRequest.groupValues[1].trim()
-        if (contactName.isNotBlank() && !contactName.equals("someone", true) &&
-            !contactName.equals("somebody", true)) {
-            pendingDirectMessageContact = contactName
-            awaitingDirectMessageContent = true
-            restartingForReply = false
-            addMessage("Lily", "What should I say to $contactName?")
-            return
-        }
-    }
-
-    val directTellMatch = Regex("""(?i)^(?:(?:hey lily|please|can you|could you)\s+)*(?:tell|ask)\s+(.+?)(?:\s+on\s+whatsapp)?\s+to\s+(.+)$""").find(message)
-    if (directTellMatch != null) {
-        val contactName = directTellMatch.groupValues[1].trim()
-        val messageText = directTellMatch.groupValues[2].trim()
-        if (contactName.isNotBlank() && messageText.isNotBlank()) {
-            requestWhatsAppContactMessage(contactName, messageText)
-            return
-        }
-    }
-
     // Capture the actual message content for a named contact.
     if (awaitingDirectMessageContent) {
         if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
@@ -522,6 +499,30 @@ private fun sendMessage() {
         return
     }
 
+
+    val directMessageRequest = Regex("""(?i)^(?:(?:hey lily|please|can you|could you)\s+)*(?:message|text|send a message to|ask)\s+(.+?)(?:\s+(?:on|using|through|via)\s+(.+))?$""").find(message)
+    if (directMessageRequest != null) {
+        val contactName = directMessageRequest.groupValues[1].trim()
+        if (contactName.isNotBlank() && !contactName.equals("someone", true) &&
+            !contactName.equals("somebody", true)) {
+            pendingDirectMessageContact = contactName
+            awaitingDirectMessageContent = true
+            restartingForReply = false
+            addMessage("Lily", "What should I say to $contactName?")
+            return
+        }
+    }
+
+    val directTellMatch = Regex("""(?i)^(?:(?:hey lily|please|can you|could you)\s+)*(?:tell|say)\s+(.+?)(?:\s+on\s+whatsapp)?\s+to\s+(.+)$""").find(message)
+    if (directTellMatch != null) {
+        val contactName = directTellMatch.groupValues[1].trim()
+        val messageText = directTellMatch.groupValues[2].trim()
+        if (contactName.isNotBlank() && messageText.isNotBlank()) {
+            requestWhatsAppContactMessage(contactName, messageText)
+            return
+        }
+    }
+
     // Choose the messaging app before resolving the recipient's phone number.
     if (awaitingDirectAppChoice) {
         if (cleaned in listOf("cancel", "never mind", "nevermind", "रद्द करो")) {
@@ -536,9 +537,9 @@ private fun sendMessage() {
         // Resolve the spoken app name against installed app labels.
         // For example, "WhatsApp" should match "WhatsApp Business" when
         // that is the only installed WhatsApp variant.
-        val requestedAppLabel = when (cleaned) {
-            "whatsapp", "normal whatsapp", "personal whatsapp" -> "WhatsApp"
-            "whatsapp business", "business whatsapp", "business" -> "WhatsApp Business"
+        val requestedAppLabel = when {
+            cleaned in listOf("whatsapp", "whatsaapp", "watsapp", "what's app", "normal whatsapp", "personal whatsapp") -> "WhatsApp"
+            cleaned in listOf("whatsapp business", "whatsaapp business", "watsapp business", "business whatsapp", "business") -> "WhatsApp Business"
             else -> cleaned
         }
         val selectedApp = when (requestedAppLabel) {
@@ -933,7 +934,10 @@ private fun openWhatsAppChatForContact(contactName: String, messageText: String)
             while (c.moveToNext()) {
                 val n = c.getString(ni) ?: continue
                 val p = c.getString(pi) ?: continue
-                if (n.equals(contactName, true) || n.contains(contactName, true)) {
+                val normalizedName = n.lowercase().filter { it.isLetterOrDigit() }
+                val normalizedQuery = contactName.lowercase().filter { it.isLetterOrDigit() }
+                if (n.equals(contactName, true) || n.contains(contactName, true) ||
+                    normalizedName == normalizedQuery || normalizedName.contains(normalizedQuery)) {
                     val clean = p.filter { it.isDigit() || it == '+' }
                     if (clean.isNotBlank()) {
                         val isDefault = di >= 0 && c.getInt(di) == 1
