@@ -184,6 +184,7 @@ private val mainHandler = Handler(Looper.getMainLooper())
             } else {
                 pendingDirectContactName = null
                 pendingDirectMessageText = null
+                pendingDirectAppPackage = null
                 addMessage("Lily", "Contacts permission is needed to find the recipient.")
             }
         }
@@ -257,7 +258,7 @@ override fun onError(error: Int) {
                         input.setText(spokenText)
                         sendMessage()
 
-                        if (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent) {
+                        if (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent || awaitingDirectAppChoice || awaitingDirectNumberChoice) {
                             scheduleReplyListening()
                         } else {
                             restartingForReply = false
@@ -299,7 +300,7 @@ override fun onError(error: Int) {
     }
 }
     private fun scheduleReplyListening() {
-    if (!awaitingAppChoice && !awaitingShareDestination && !awaitingMessageContent) {
+    if (!awaitingAppChoice && !awaitingShareDestination && !awaitingMessageContent && !awaitingDirectAppChoice && !awaitingDirectNumberChoice) {
         restartingForReply = false
         replyListenRetries = 0
         return
@@ -317,7 +318,7 @@ override fun onError(error: Int) {
 
     mainHandler.postDelayed({
         if (!isFinishing && !isDestroyed &&
-            (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent)
+            (awaitingAppChoice || awaitingShareDestination || awaitingMessageContent || awaitingDirectAppChoice || awaitingDirectNumberChoice)
         ) {
             startSpeechRecognition()
         } else {
@@ -466,7 +467,7 @@ private fun sendMessage() {
     }
 
 
-    val directTellMatch = Regex("""(?i)^(?:(?:hey lily|please|can you|could you)\s+)*tell\s+(.+?)(?:\s+on\s+whatsapp)?\s+to\s+(.+)$""").find(message)
+    val directTellMatch = Regex("""(?i)^(?:(?:hey lily|please|can you|could you)\s+)*(?:tell|ask)\s+(.+?)(?:\s+on\s+whatsapp)?\s+to\s+(.+)$""").find(message)
     if (directTellMatch != null) {
         val contactName = directTellMatch.groupValues[1].trim()
         val messageText = directTellMatch.groupValues[2].trim()
