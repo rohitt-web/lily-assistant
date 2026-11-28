@@ -650,7 +650,7 @@ private fun sendMessage() {
 
 private fun containsAny(text: String, terms: List<String>): Boolean {
     return terms.any { term ->
-        Regex("(^|\\\\s)" + Regex.escape(term) + "($|\\\\s)").containsMatchIn(text)
+        Regex("(^|\\s)" + Regex.escape(term) + "($|\\s)").containsMatchIn(text)
     }
 }
 
