@@ -193,7 +193,11 @@ override fun onError(error: Int) {
         return
     }
 
-    addMessage("Lily", "Speech recognition error (code $error). Try again.")
+    if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+        addMessage("Lily", "The speech service is busy. Wait a moment, then tap the microphone again.")
+    } else {
+        addMessage("Lily", "Speech recognition error (code $error). Try again.")
+    }
 }
 
                 override fun onResults(results: Bundle?) {
@@ -350,6 +354,12 @@ private fun sendMessage() {
         "camera chalukaro" to "open camera",
         "photo lena hai" to "take a picture",
         "mujhe photo leni hai" to "take a picture",
+        "mujhe photo khinchni hai" to "take a picture",
+        "mujhe photo kheenchni hai" to "take a picture",
+        "photo khinchni hai" to "take a picture",
+        "photo kheenchni hai" to "take a picture",
+        "mujhe tasveer khinchni hai" to "take a picture",
+        "mujhe tasveer kheenchni hai" to "take a picture",
         "tasveer leni hai" to "take a picture",
         "camera color" to "open camera",
         "telegram kholo" to "open telegram",
