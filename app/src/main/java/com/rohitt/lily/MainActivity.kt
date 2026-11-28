@@ -546,33 +546,35 @@ private fun sendMessage() {
             "com.whatsapp.w4b" to "WhatsApp Business"
         ).filter { packageManager.getLaunchIntentForPackage(it.first) != null }
 
-        val genericMessageChoice = cleaned in listOf(
-            "message", "messages", "messaging", "message app",
-            "text", "texting", "chat", "msg"
-        )
-        val requestedAppLabel = when {
-            cleaned in listOf("whatsapp", "whatsaapp", "watsapp", "what's app", "normal whatsapp", "personal whatsapp") -> "WhatsApp"
-            cleaned in listOf("whatsapp business", "whatsaapp business", "watsapp business", "business whatsapp", "business") -> "WhatsApp Business"
-            genericMessageChoice && installedWhatsAppApps.size == 1 -> installedWhatsAppApps.first().second
-            else -> cleaned
+        val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
+        val smsAvailable = packageManager.resolveActivity(smsIntent, PackageManager.MATCH_DEFAULT_ONLY) != null
+        val whatsappChoice = cleaned in listOf("whatsapp", "whatsaapp", "watsapp", "what's app", "normal whatsapp", "personal whatsapp")
+        val whatsappBusinessChoice = cleaned in listOf("whatsapp business", "whatsaapp business", "watsapp business", "business whatsapp", "business")
+        val smsChoice = cleaned in listOf("messages", "sms", "sms app", "text", "texting", "text message", "text messages", "default messages", "messaging")
+        if (cleaned in listOf("message", "chat", "msg", "message app", "messaging app")) {
+            val choices = buildList {
+                if (smsAvailable) add("Messages (SMS)")
+                installedWhatsAppApps.forEach { add(it.second) }
+            }.joinToString(" or ")
+            addMessage("Lily", "Which app do you mean: $choices? Say Messages, SMS, WhatsApp, or WhatsApp Business.")
+            return
         }
-        val selectedApp = when (requestedAppLabel) {
-            "WhatsApp" -> findInstalledApp("WhatsApp")
-            "WhatsApp Business" ->
-                findInstalledApp("WhatsApp Business") ?: findInstalledApp("WhatsApp")
-            else -> findInstalledApp(requestedAppLabel)
+
+        val selectedPackage = when {
+            smsChoice && smsAvailable -> "sms"
+            whatsappBusinessChoice && packageManager.getLaunchIntentForPackage("com.whatsapp.w4b") != null -> "com.whatsapp.w4b"
+            whatsappChoice && packageManager.getLaunchIntentForPackage("com.whatsapp") != null -> "com.whatsapp"
+            whatsappChoice && packageManager.getLaunchIntentForPackage("com.whatsapp.w4b") != null -> "com.whatsapp.w4b"
+            else -> null
         }
-        val selectedPackage = selectedApp?.packageName
         if (selectedPackage == null ||
-            packageManager.getLaunchIntentForPackage(selectedPackage) == null ||
-            selectedPackage !in listOf("com.whatsapp", "com.whatsapp.w4b")
+            (selectedPackage != "sms" && packageManager.getLaunchIntentForPackage(selectedPackage) == null)
         ) {
-            val installedChoices = listOf(
-                "com.whatsapp" to "WhatsApp",
-                "com.whatsapp.w4b" to "WhatsApp Business"
-            ).filter { packageManager.getLaunchIntentForPackage(it.first) != null }
-                .joinToString(" or ") { it.second }
-            addMessage("Lily", "I couldn't match that to an installed messaging app. Choose $installedChoices, or say cancel.")
+            val installedChoices = buildList {
+                if (smsAvailable) add("Messages (SMS)")
+                installedWhatsAppApps.forEach { add(it.second) }
+            }.joinToString(" or ")
+            addMessage("Lily", "I couldn't match that to an available messaging app. Choose $installedChoices, or say cancel.")
             return
         }
 
@@ -918,18 +920,25 @@ private fun requestWhatsAppContactMessage(contactName: String, messageText: Stri
         "com.whatsapp" to "WhatsApp",
         "com.whatsapp.w4b" to "WhatsApp Business"
     ).filter { packageManager.getLaunchIntentForPackage(it.first) != null }
+    val smsAvailable = packageManager.resolveActivity(
+        Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")),
+        PackageManager.MATCH_DEFAULT_ONLY
+    ) != null
 
-    if (availableApps.isEmpty()) {
+    if (availableApps.isEmpty() && !smsAvailable) {
         pendingDirectContactName = null
         pendingDirectMessageText = null
-        addMessage("Lily", "Neither WhatsApp nor WhatsApp Business is installed.")
+        addMessage("Lily", "I couldn't find an installed SMS or WhatsApp messaging app.")
         return
     }
 
     awaitingDirectAppChoice = true
     restartingForReply = false
-    val choices = availableApps.joinToString(" or ") { it.second }
-    addMessage("Lily", "Which app should I use to message $contactName: $choices?")
+    val choices = buildList {
+        if (smsAvailable) add("Messages (SMS)")
+        availableApps.forEach { add(it.second) }
+    }.joinToString(" or ")
+    addMessage("Lily", "Which app should I use to message $contactName: $choices? Say Messages for your phone's SMS app.")
 }
 
 private fun openWhatsAppChatForContact(contactName: String, messageText: String) {
@@ -1033,6 +1042,31 @@ private fun editDistanceAtMostOne(first: String, second: String): Boolean {
 }
 
 private fun openSelectedWhatsAppNumber(contactLabel: String, rawNumber: String, messageText: String, pkg: String) {
+    if (pkg == "sms") {
+        val phone = rawNumber.trim().filter { it.isDigit() || it == '+' }
+        if (phone.count { it.isDigit() } < 5) {
+            addMessage("Lily", "That contact's phone number doesn't look valid for SMS.")
+            return
+        }
+        val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", phone, null)).apply {
+            putExtra("sms_body", messageText)
+        }
+        try {
+            if (smsIntent.resolveActivity(packageManager) == null) {
+                addMessage("Lily", "I couldn't find an SMS app to open this message.")
+                return
+            }
+            startActivity(smsIntent)
+            addMessage("Lily", "Opened a text message to $contactLabel with your message ready. Review it and tap Send.")
+            pendingDirectContactName = null
+            pendingDirectMessageText = null
+            pendingDirectAppPackage = null
+        } catch (e: Exception) {
+            addMessage("Lily", "I couldn't open the SMS composer.")
+        }
+        return
+    }
+
     var phone = rawNumber.filter { it.isDigit() }
     if (phone.length == 10) phone = "91$phone"
     if (phone.length < 10) {
