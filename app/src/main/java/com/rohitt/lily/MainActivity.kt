@@ -33,6 +33,8 @@ private var awaitingShareDestination = false
 
 private var recognitionResultReceived = false
 private var restartingForReply = false
+private var replyListenRetries = 0
+private val maxReplyListenRetries = 2
 private val mainHandler = Handler(Looper.getMainLooper()) 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -197,6 +199,7 @@ override fun onError(error: Int) {
 
                 override fun onResults(results: Bundle?) {
                     recognitionResultReceived = true
+                    replyListenRetries = 0
 
                     val spokenText = results
                         ?.getStringArrayList(
@@ -250,13 +253,30 @@ override fun onError(error: Int) {
     }
 }
     private fun scheduleReplyListening() {
+    if (!awaitingAppChoice && !awaitingShareDestination) {
+        restartingForReply = false
+        replyListenRetries = 0
+        return
+    }
+
+    if (replyListenRetries >= maxReplyListenRetries) {
+        restartingForReply = false
+        replyListenRetries = 0
+        addMessage("Lily", "I couldn't hear your choice. You can type it instead.")
+        return
+    }
+
+    replyListenRetries++
     restartingForReply = true
 
     mainHandler.postDelayed({
-        if (!isFinishing &&
+        if (!isFinishing && !isDestroyed &&
             (awaitingAppChoice || awaitingShareDestination)
         ) {
             startSpeechRecognition()
+        } else {
+            restartingForReply = false
+            replyListenRetries = 0
         }
     }, 700)
 }
