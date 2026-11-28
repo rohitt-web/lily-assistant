@@ -535,7 +535,7 @@ private fun sendMessage() {
     val wantsPhotoShare = containsAny(cleaned, listOf(
         "share", "send", "forward", "upload", "bhej", "bhejna", "bhejo",
         "bhej do", "share kar", "send kar", "forward kar",
-        "भेज", "शेयर", "फॉरवर्ड", "अपलोड"
+        "भेज", "भेजनी", "भेजना", "भेजो", "भेज दो", "शेयर", "शेयर करनी", "शेयर करो", "फॉरवर्ड", "फॉरवर्ड करो", "अपलोड", "अपलोड करो"
     )) && containsAny(cleaned, listOf(
         "photo", "picture", "image", "pic"
     ))
