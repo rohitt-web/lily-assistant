@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.graphics.Color
 import android.view.Gravity
+import android.view.inputmethod.EditorInfo
 import android.view.ViewGroup
 import android.widget.*
 import android.Manifest
@@ -90,6 +91,20 @@ private val mainHandler = Handler(Looper.getMainLooper())
         input = EditText(this).apply {
             hint = "Tell Lily what to do..."
             setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setOnEditorActionListener { _, actionId, event ->
+                val sendByIme = actionId == EditorInfo.IME_ACTION_SEND ||
+                    actionId == EditorInfo.IME_ACTION_DONE ||
+                    actionId == EditorInfo.IME_ACTION_GO
+                val sendByEnter = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                    event.action == android.view.KeyEvent.ACTION_DOWN
+                if (sendByIme || sendByEnter) {
+                    sendMessage()
+                    true
+                } else {
+                    false
+                }
+            }
         }
 
         inputRow.addView(
@@ -316,6 +331,16 @@ private fun sendMessage() {
         .removePrefix("please ")
         .trim()
 
+    // Treat photo, picture, tasveer and tasvir as the same concept.
+    // Keep the action words (take, share, send, view) to distinguish intent.
+    cleaned = cleaned
+        .replace("तस्वीर", "photo")
+        .replace("तस्वीरें", "photo")
+        .replace("फोटो", "photo")
+        .replace(Regex("(?i)\\b(photo|picture|tasveer|tasvir)\\b"), "photo")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
     // Convert common Hindi and Hinglish commands.
     val hindiCommands = listOf(
         "मुझे किसी को मैसेज करना है" to "i want to message someone",
@@ -453,6 +478,7 @@ private fun sendMessage() {
         cleaned.contains("take a picture") ||
         cleaned.contains("take picture") ||
         cleaned.contains("take a photo") ||
+        cleaned.contains("take photo") ||
         cleaned.contains("capture a photo") ||
         cleaned.contains("capture picture") -> {
             openApp("camera")
