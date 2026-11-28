@@ -240,7 +240,11 @@ override fun onError(error: Int) {
     }
 
     if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-        addMessage("Lily", "The speech service is busy. Wait a moment, then tap the microphone again.")
+        if (restartingForReply) {
+            scheduleReplyListening()
+        } else {
+            addMessage("Lily", "The speech service is still busy. Wait a moment, then tap the microphone again.")
+        }
     } else {
         addMessage("Lily", "Speech recognition error (code $error). Try again.")
     }
@@ -327,7 +331,7 @@ override fun onError(error: Int) {
             restartingForReply = false
             replyListenRetries = 0
         }
-    }, 700)
+    }, 1400)
 }
 
     private fun addMessage(sender: String, message: String) {
@@ -537,9 +541,19 @@ private fun sendMessage() {
         // Resolve the spoken app name against installed app labels.
         // For example, "WhatsApp" should match "WhatsApp Business" when
         // that is the only installed WhatsApp variant.
+        val installedWhatsAppApps = listOf(
+            "com.whatsapp" to "WhatsApp",
+            "com.whatsapp.w4b" to "WhatsApp Business"
+        ).filter { packageManager.getLaunchIntentForPackage(it.first) != null }
+
+        val genericMessageChoice = cleaned in listOf(
+            "message", "messages", "messaging", "message app",
+            "text", "texting", "chat", "msg"
+        )
         val requestedAppLabel = when {
             cleaned in listOf("whatsapp", "whatsaapp", "watsapp", "what's app", "normal whatsapp", "personal whatsapp") -> "WhatsApp"
             cleaned in listOf("whatsapp business", "whatsaapp business", "watsapp business", "business whatsapp", "business") -> "WhatsApp Business"
+            genericMessageChoice && installedWhatsAppApps.size == 1 -> installedWhatsAppApps.first().second
             else -> cleaned
         }
         val selectedApp = when (requestedAppLabel) {
@@ -936,8 +950,14 @@ private fun openWhatsAppChatForContact(contactName: String, messageText: String)
                 val p = c.getString(pi) ?: continue
                 val normalizedName = n.lowercase().filter { it.isLetterOrDigit() }
                 val normalizedQuery = contactName.lowercase().filter { it.isLetterOrDigit() }
+                val nameTokens = n.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+                    .map { token -> token.filter { it.isLetterOrDigit() } }
+                    .filter { it.isNotBlank() }
+                val fuzzyNameMatch = normalizedQuery.length >= 5 &&
+                    nameTokens.any { token -> editDistanceAtMostOne(token, normalizedQuery) }
                 if (n.equals(contactName, true) || n.contains(contactName, true) ||
-                    normalizedName == normalizedQuery || normalizedName.contains(normalizedQuery)) {
+                    normalizedName == normalizedQuery || normalizedName.contains(normalizedQuery) ||
+                    fuzzyNameMatch) {
                     val clean = p.filter { it.isDigit() || it == '+' }
                     if (clean.isNotBlank()) {
                         val isDefault = di >= 0 && c.getInt(di) == 1
@@ -986,6 +1006,30 @@ private fun openWhatsAppChatForContact(contactName: String, messageText: String)
         return
     }
     openSelectedWhatsAppNumber(found.first().name, found.first().number, messageText, pendingDirectAppPackage.orEmpty())
+}
+
+private fun editDistanceAtMostOne(first: String, second: String): Boolean {
+    if (kotlin.math.abs(first.length - second.length) > 1) return false
+    var i = 0
+    var j = 0
+    var differences = 0
+    while (i < first.length && j < second.length) {
+        if (first[i] == second[j]) {
+            i++
+            j++
+        } else {
+            differences++
+            if (differences > 1) return false
+            if (first.length > second.length) i++
+            else if (second.length > first.length) j++
+            else {
+                i++
+                j++
+            }
+        }
+    }
+    if (i < first.length || j < second.length) differences++
+    return differences <= 1
 }
 
 private fun openSelectedWhatsAppNumber(contactLabel: String, rawNumber: String, messageText: String, pkg: String) {
