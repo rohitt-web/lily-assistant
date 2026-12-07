@@ -19,6 +19,9 @@ import android.speech.RecognitionListener
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -52,6 +55,12 @@ private var restartingForReply = false
 private var replyListenRetries = 0
 private val maxReplyListenRetries = 2
 private val mainHandler = Handler(Looper.getMainLooper()) 
+private var textToSpeech: TextToSpeech? = null
+private var ttsReady = false
+private var voiceRepliesEnabled = true
+private var speechOutputInProgress = false
+private var detectedLanguageForCurrentUtterance: String? = null
+private var replyLanguageTag = "en-IN"
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
