@@ -285,6 +285,9 @@ override fun onError(error: Int) {
                         ?.firstOrNull()
 
                     if (!spokenText.isNullOrBlank()) {
+                        val detected = detectedLanguageForCurrentUtterance
+                        replyLanguageTag = if (!detected.isNullOrBlank()) normalizeSpeechLanguage(detected)
+                            else inferSpeechLanguage(spokenText)
                         input.setText(spokenText)
                         sendMessage()
 
@@ -298,11 +301,22 @@ override fun onError(error: Int) {
                     }
                 }
 
+                override fun onLanguageDetection(results: Bundle) {
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        val detected = results.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                        if (!detected.isNullOrBlank()) {
+                            detectedLanguageForCurrentUtterance = detected
+                            replyLanguageTag = normalizeSpeechLanguage(detected)
+                        }
+                    }
+                }
+
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             }
         )
 
+        detectedLanguageForCurrentUtterance = null
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -318,7 +332,12 @@ override fun onError(error: Int) {
 
                 putStringArrayListExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
-                    arrayListOf("en-IN", "hi-IN")
+                    arrayListOf("en-IN", "hi-IN", "ja-JP")
+                )
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                    arrayListOf("en-IN", "hi-IN", "ja-JP")
                 )
             }
         }
