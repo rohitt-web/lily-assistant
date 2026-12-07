@@ -550,7 +550,7 @@ private fun sendMessage() {
         val smsAvailable = packageManager.resolveActivity(smsIntent, PackageManager.MATCH_DEFAULT_ONLY) != null
         val whatsappChoice = cleaned in listOf("whatsapp", "whatsaapp", "watsapp", "what's app", "normal whatsapp", "personal whatsapp")
         val whatsappBusinessChoice = cleaned in listOf("whatsapp business", "whatsaapp business", "watsapp business", "business whatsapp", "business")
-        val smsChoice = cleaned in listOf("messages", "sms", "sms app", "text", "texting", "text message", "text messages", "default messages", "messaging")
+        val smsChoice = cleaned in listOf("messages", "massage", "massages", "sms", "sms app", "text", "texting", "text message", "text messages", "default messages", "messaging")
         if (cleaned in listOf("message", "chat", "msg", "message app", "messaging app")) {
             val choices = buildList {
                 if (smsAvailable) add("Messages (SMS)")
