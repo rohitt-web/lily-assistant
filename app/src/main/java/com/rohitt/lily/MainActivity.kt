@@ -1331,6 +1331,9 @@ restartingForReply = false
         pendingPhotoAppLabel = null
         speechRecognizer?.destroy()
         speechRecognizer = null
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
         super.onDestroy()
     }
 }
