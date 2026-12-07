@@ -349,6 +349,10 @@ override fun onError(error: Int) {
     }
 }
     private fun scheduleReplyListening() {
+    if (speechOutputInProgress) {
+        restartingForReply = true
+        return
+    }
     if (!awaitingAppChoice && !awaitingShareDestination && !awaitingMessageContent && !awaitingDirectAppChoice && !awaitingDirectNumberChoice && !awaitingDirectMessageContent) {
         restartingForReply = false
         replyListenRetries = 0
@@ -387,10 +391,78 @@ override fun onError(error: Int) {
 
         chatLayout.addView(textView)
         scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
+        if (sender == "Lily" && message != "I'm listening...") speakReply(message)
+    }
+
+    private fun initializeTextToSpeech() {
+        textToSpeech = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                textToSpeech?.language = Locale("en", "IN")
+                textToSpeech?.setSpeechRate(1.0f)
+                textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        runOnUiThread { speechOutputInProgress = true }
+                    }
+                    override fun onDone(utteranceId: String?) {
+                        runOnUiThread {
+                            if (textToSpeech?.isSpeaking != true) {
+                                speechOutputInProgress = false
+                                if (restartingForReply) scheduleReplyListening()
+                            }
+                        }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread {
+                            speechOutputInProgress = false
+                            if (restartingForReply) scheduleReplyListening()
+                        }
+                    }
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        onError(utteranceId)
+                    }
+                })
+            }
+        }
+    }
+
+    private fun normalizeSpeechLanguage(languageTag: String): String {
+        return when (languageTag.substringBefore("-").lowercase(Locale.ROOT)) {
+            "hi" -> "hi-IN"
+            "ja" -> "ja-JP"
+            else -> "en-IN"
+        }
+    }
+
+    private fun inferSpeechLanguage(text: String): String {
+        return when {
+            Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> "hi-IN"
+            Regex("[\\u3040-\\u30FF]").containsMatchIn(text) -> "ja-JP"
+            else -> "en-IN"
+        }
+    }
+
+    private fun speakReply(message: String) {
+        if (!voiceRepliesEnabled || !ttsReady || message.isBlank()) return
+        val locale = when (replyLanguageTag) {
+            "hi-IN" -> Locale("hi", "IN")
+            "ja-JP" -> Locale.JAPAN
+            else -> Locale("en", "IN")
+        }
+        val available = textToSpeech?.isLanguageAvailable(locale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        if (available < TextToSpeech.LANG_AVAILABLE) {
+            speechOutputInProgress = false
+            if (restartingForReply) scheduleReplyListening()
+            return
+        }
+        textToSpeech?.language = locale
+        speechOutputInProgress = true
+        val utteranceId = "lily-" + System.currentTimeMillis()
+        textToSpeech?.speak(message, TextToSpeech.QUEUE_ADD, Bundle(), utteranceId)
     }
 
     
-
 
 private fun sendMessage() {
     val message = input.text.toString().trim()
