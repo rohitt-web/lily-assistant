@@ -144,6 +144,20 @@ private var replyLanguageTag = "en-IN"
         }
         inputRow.addView(micButton)
 
+        val voiceButton = Button(this).apply {
+            text = "Voice: On"
+            setOnClickListener {
+                voiceRepliesEnabled = !voiceRepliesEnabled
+                text = if (voiceRepliesEnabled) "Voice: On" else "Voice: Off"
+                if (!voiceRepliesEnabled) {
+                    textToSpeech?.stop()
+                    speechOutputInProgress = false
+                    if (restartingForReply) scheduleReplyListening()
+                }
+            }
+        }
+        inputRow.addView(voiceButton)
+
         val sendButton = Button(this).apply {
             text = "Send"
             setOnClickListener { sendMessage() }
@@ -152,6 +166,7 @@ private var replyLanguageTag = "en-IN"
 
         root.addView(inputRow)
         setContentView(root)
+        initializeTextToSpeech()
 
         addMessage("Lily", "I'm ready. Type a command or tap the microphone.")
     }
